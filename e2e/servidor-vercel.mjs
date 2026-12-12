@@ -57,8 +57,9 @@ app.use((req, res, next) => {
   req.on('aborted', () => reenviada.destroy())
   req.pipe(reenviada)
 })
-app.use(express.static(new URL('../frontend/dist', import.meta.url).pathname, { index: false }))
-app.get('/{*ruta}', (_req, res) => { res.setHeader('cache-control', 'no-cache'); res.sendFile(new URL('../frontend/dist/index.html', import.meta.url).pathname) })
+const web = new URL('../frontend/dist', import.meta.url).pathname
+app.use(express.static(web, { index: false }))
+app.get('/{*ruta}', (_req, res) => { res.setHeader('cache-control', 'no-cache'); res.sendFile('index.html', { root: web }) })
 const servidor = createServer(app)
 servidor.listen(puerto, '127.0.0.1')
 const cerrar = () => { void apagar().finally(() => servidor.close(() => process.exit(0))) }
