@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from '../env.js'
 import { z } from 'zod'
-import { ESTACIONES, MAX_PAGOS_NOTA, ROLES } from '@wasi/shared'
+import { ESTACIONES, MAX_OBSERVACION_VENTAS, MAX_PAGOS_NOTA, ROLES } from '@wasi/shared'
 import { cambiarClave, exigir, ingresarConClave, ingresarConPin, sucursalDe } from '../servicios/auth.js'
 import * as pedidos from '../servicios/pedidos.js'
 import * as cocina from '../servicios/cocina.js'
@@ -183,7 +183,13 @@ const conteo = z.record(z.string().regex(/^\d+$/), z.number().int().min(0).max(1
 
 escribir('post', '/caja/cerrar', enCaja, async (req, res) => {
   const d = z
-    .object({ contado: centimos, conteo: conteo.nullable().optional(), fondoSiguiente: centimos.nullable().optional(), observacion: opcional(200).optional() })
+    .object({
+      contado: centimos,
+      conteo: conteo.nullable().optional(),
+      fondoSiguiente: centimos.nullable().optional(),
+      observacion: opcional(200).optional(),
+      observacionVentas: opcional(MAX_OBSERVACION_VENTAS).optional(),
+    })
     .parse(req.body)
   res.json(await caja.cerrarCaja(sucursalDe(req), req.usuario!, d))
 })

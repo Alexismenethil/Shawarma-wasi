@@ -33,19 +33,27 @@ const RETENCION_MS = 24 * 3600_000
 const LIMITE = 200
 
 export async function leerCambios(desde: string | undefined, sucursalId: number | null) {
-  const ultimo = (await prisma.aviso.findFirst({ orderBy: { id: 'desc' }, select: { id: true } }))?.id ?? 0n
+  const vigenteDesde = new Date(Date.now() - RETENCION_MS)
+  const ultimo = (await prisma.aviso.findFirst({
+    where: { creadoEn: { gte: vigenteDesde } },
+    orderBy: { id: 'desc' },
+    select: { id: true },
+  }))?.id ?? 0n
   // Al entrar se carga el estado actual, sin hacer sonar pedidos históricos.
   if (desde === undefined) return { cursor: String(ultimo), cambios: [], recargar: true }
   const cursor = BigInt(desde)
   if (cursor > ultimo) return { cursor: String(ultimo), cambios: [], recargar: true }
-  const anteriores = await prisma.aviso.findUnique({ where: { id: cursor }, select: { creadoEn: true } })
-  if (cursor !== 0n && (!anteriores || anteriores.creadoEn.getTime() < Date.now() - RETENCION_MS)) {
-    return { cursor: String(ultimo), cambios: [], recargar: true }
+  if (cursor === ultimo) return { cursor: String(ultimo), cambios: [], mas: false, recargar: false }
+  if (cursor !== 0n) {
+    const anterior = await prisma.aviso.findUnique({ where: { id: cursor }, select: { creadoEn: true } })
+    if (!anterior || anterior.creadoEn < vigenteDesde) {
+      return { cursor: String(ultimo), cambios: [], recargar: true }
+    }
   }
   const filas = await prisma.aviso.findMany({
     where: {
       id: { gt: cursor, lte: ultimo },
-      creadoEn: { gte: new Date(Date.now() - RETENCION_MS) },
+      creadoEn: { gte: vigenteDesde },
       ...(sucursalId ? { OR: [{ sucursalId }, { sucursalId: null }] } : { soloSucursal: false }),
     },
     orderBy: { id: 'asc' },

@@ -3,7 +3,7 @@ import type { Estacion } from '@wasi/shared'
 import { ESTACIONES, codigoMesa } from '@wasi/shared'
 import { prisma } from '../db.js'
 import { ErrorNegocio } from '../errores.js'
-import { ZONA, hoyEnLima, rangoLima, sumarDias, validarFecha, validarRango } from '../fechas.js'
+import { ZONA, diaEnLima, hoyEnLima, rangoLima, sumarDias, validarFecha, validarRango } from '../fechas.js'
 import { leerSucursales } from './sucursales.js'
 
 /**
@@ -125,13 +125,36 @@ async function ahoraPorSucursal() {
   return { abiertas, cajas }
 }
 
+/** La fecha del turno es la de apertura, igual que en Cajas y arqueos. */
+async function observacionesVentasPorFecha(desde: string, hasta: string, sucursal: Sucursal) {
+  const cajas = await prisma.caja.findMany({
+    where: {
+      abiertaEn: rangoLima(desde, hasta),
+      estado: 'CERRADA',
+      observacionVentas: { not: null },
+      ...(sucursal && { sucursalId: sucursal }),
+    },
+    select: { id: true, sucursal: { select: { nombre: true } }, abiertaEn: true, cerradaEn: true, observacionVentas: true },
+    orderBy: [{ abiertaEn: 'asc' }, { id: 'asc' }],
+  })
+  const porFecha = new Map<string, { cajaId: number; sucursal: string; cerradaEn: string; texto: string }[]>()
+  for (const caja of cajas) {
+    if (!caja.observacionVentas || !caja.cerradaEn) continue
+    const fecha = diaEnLima(caja.abiertaEn)
+    const observaciones = porFecha.get(fecha) ?? []
+    observaciones.push({ cajaId: caja.id, sucursal: caja.sucursal.nombre, cerradaEn: caja.cerradaEn.toISOString(), texto: caja.observacionVentas })
+    porFecha.set(fecha, observaciones)
+  }
+  return porFecha
+}
+
 /** Arqueo + Resumen: el día de caja. */
 export async function reporteDia(fechaPedida: string | undefined, sucursal: Sucursal) {
   const fecha = validarFecha(fechaPedida ?? hoyEnLima())
   const rango = rangoLima(fecha, fecha)
   const deSucursal = sucursal ? { sucursalId: sucursal } : {}
 
-  const [porHora, pedidos, enCurso, tot, metodos, estaciones, vendidos, sucursales, ahora] = await Promise.all([
+  const [porHora, pedidos, enCurso, tot, metodos, estaciones, vendidos, sucursales, ahora, observaciones] = await Promise.all([
     prisma.$queryRaw<{ hora: number; ventas: number; pedidos: number }[]>`
       SELECT EXTRACT(HOUR FROM p."cobradoEn" AT TIME ZONE ${ZONA})::int AS hora,
              SUM(p.total)::int AS ventas, COUNT(*)::int AS pedidos
@@ -155,6 +178,7 @@ export async function reporteDia(fechaPedida: string | undefined, sucursal: Sucu
     masVendidos(fecha, fecha, sucursal, 10),
     porSucursal(fecha, fecha),
     ahoraPorSucursal(),
+    observacionesVentasPorFecha(fecha, fecha, sucursal),
   ])
 
   return {
@@ -164,6 +188,7 @@ export async function reporteDia(fechaPedida: string | undefined, sucursal: Sucu
     porHora,
     estaciones,
     masVendidos: vendidos,
+    observacionesVentas: observaciones.get(fecha) ?? [],
     enCurso: { pedidos: enCurso._count, total: enCurso._sum.total ?? 0 },
     // Cada sucursal (o solo la elegida) con sus ventas, lo que tiene abierto y cómo está su caja.
     sucursales: sucursales
@@ -221,7 +246,7 @@ export async function reporteRango(desdeP: string, hastaP: string, sucursal: Suc
   const antesHasta = sumarDias(desde, -1)
   const antesDesde = sumarDias(desde, -largo)
 
-  const [dias, familias, tot, anterior, metodos, estaciones, vendidos, sucursales] = await Promise.all([
+  const [dias, familias, anterior, metodos, estaciones, vendidos, sucursales, observaciones] = await Promise.all([
     prisma.$queryRaw<{ fecha: string; ventas: number; pedidos: number }[]>`
       SELECT to_char((p."cobradoEn" AT TIME ZONE ${ZONA})::date, 'YYYY-MM-DD') AS fecha,
              SUM(p.total)::int AS ventas, COUNT(*)::int AS pedidos
@@ -232,12 +257,12 @@ export async function reporteRango(desdeP: string, hastaP: string, sucursal: Suc
       FROM "ItemPedido" i JOIN "Pedido" p ON p.id = i."pedidoId"
       WHERE ${cobradosEntre(desde, hasta, sucursal)} AND i.estado <> 'ANULADO'
       GROUP BY i.familia ORDER BY monto DESC`,
-    totales(desde, hasta, sucursal),
     totales(antesDesde, antesHasta, sucursal),
     porMetodo(desde, hasta, sucursal),
     porEstacion(desde, hasta, sucursal),
     masVendidos(desde, hasta, sucursal, 40),
     sucursal ? null : porSucursal(desde, hasta),
+    observacionesVentasPorFecha(desde, hasta, sucursal),
   ])
 
   // Días sin ventas también cuentan: una barra vacía dice algo (el local cerró).
@@ -245,12 +270,19 @@ export async function reporteRango(desdeP: string, hastaP: string, sucursal: Suc
   const serie: { fecha: string; ventas: number; pedidos: number }[] = []
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) serie.push(porFecha.get(f) ?? { fecha: f, ventas: 0, pedidos: 0 })
 
+  const ventas = dias.reduce((s, dia) => s + dia.ventas, 0)
+  const pedidos = dias.reduce((s, dia) => s + dia.pedidos, 0)
   return {
     desde,
     hasta,
-    totales: tot,
+    totales: {
+      ventas,
+      pedidos,
+      unidades: familias.reduce((s, familia) => s + familia.unidades, 0),
+      ticketPromedio: pedidos ? Math.round(ventas / pedidos) : 0,
+    },
     anterior: { desde: antesDesde, hasta: antesHasta, ...anterior },
-    serie,
+    serie: serie.map((dia) => ({ ...dia, observacionesVentas: observaciones.get(dia.fecha) ?? [] })),
     metodos,
     estaciones,
     familias,

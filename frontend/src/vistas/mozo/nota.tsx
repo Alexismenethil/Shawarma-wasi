@@ -17,7 +17,7 @@ import {
 } from '@mdi/js'
 import type { EstadoCaja, Estacion, MesaResumen, Pedido } from '@wasi/shared'
 import { cocinaQuePrepara, esJefe, nombreMesa, puedeCobrar } from '@wasi/shared'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { useRecurso } from '../../lib/recurso'
 import { useSesion } from '../../lib/sesion'
 import { useAjustes, nombreCocina } from '../../lib/ajustes'
@@ -129,6 +129,7 @@ function HojaNota({ id }: { id: number }) {
    * a cocina no (es lo que el mozo hace veinte veces por hora).
    */
   const guardar = async () => {
+    if (guardando) return
     const lineas = borrador.lineas
     const cobrar = cobraAqui && cuadre.usadas.length > 0
     if (!lineas.length && !cobrar) {
@@ -155,6 +156,7 @@ function HojaNota({ id }: { id: number }) {
     }
 
     setGuardando(true)
+    let envioPendiente = lineas.length > 0
     try {
       let p = pedido
       if (lineas.length) {
@@ -164,6 +166,7 @@ function HojaNota({ id }: { id: number }) {
         borrador.vaciar()
         guardarClienteBorrador(id, '')
         nota.setDatos(p)
+        envioPendiente = false
       }
       if (cobrar && p) {
         const pagosNota = cuadre.pagos
@@ -187,14 +190,18 @@ function HojaNota({ id }: { id: number }) {
         avisar('Cobro registrado', 'ok')
       }
     } catch (e) {
-      avisar((e as Error).message, 'error')
+      const temporal = e instanceof ErrorApi && (e.estado === 0 || e.estado >= 500)
+      const recuperar = envioPendiente
+        ? 'El borrador sigue aquí. Cuando vuelva la conexión, pulsa Guardar sin cambiarlo para confirmar el mismo envío.'
+        : 'Revisa el estado del cobro y, si sigue pendiente, vuelve a pulsar Guardar con los mismos pagos.'
+      avisar(temporal ? recuperar : (e as Error).message, 'error')
     } finally {
       setGuardando(false)
     }
   }
 
   const limpiar = async () => {
-    if (!hayAlgo) return
+    if (!hayAlgo || guardando) return
     const ok = await confirmar({
       titulo: 'Limpiar',
       mensaje: 'Se borra lo anotado que aún no se guardó (las filas en amarillo y el pago). Lo que ya está en cocina no se toca.',
@@ -248,9 +255,9 @@ function HojaNota({ id }: { id: number }) {
   }
 
   const masAcciones = [
-    { etiqueta: 'Otros (producto libre)', icono: mdiPlusBox, alElegir: () => setLibre({ abierto: true }), deshabilitada: pagado },
-    ...(lineasLlevar.some((v) => !v) ? [{ etiqueta: 'Cambiar a para llevar', icono: mdiShopping, alElegir: () => cambiarLlevar(true), deshabilitada: pagado }] : []),
-    ...(lineasLlevar.some((v) => v) ? [{ etiqueta: 'Cambiar a mesa', icono: mdiTableFurniture, alElegir: () => cambiarLlevar(false), deshabilitada: pagado }] : []),
+    { etiqueta: 'Otros (producto libre)', icono: mdiPlusBox, alElegir: () => setLibre({ abierto: true }), deshabilitada: pagado || guardando },
+    ...(lineasLlevar.some((v) => !v) ? [{ etiqueta: 'Cambiar a para llevar', icono: mdiShopping, alElegir: () => cambiarLlevar(true), deshabilitada: pagado || guardando }] : []),
+    ...(lineasLlevar.some((v) => v) ? [{ etiqueta: 'Cambiar a mesa', icono: mdiTableFurniture, alElegir: () => cambiarLlevar(false), deshabilitada: pagado || guardando }] : []),
     ...(cobra ? [] : [{ etiqueta: 'Pedir la cuenta a caja', icono: mdiReceiptText, alElegir: pedirCuenta, deshabilitada: !pedido || pagado || !!pedido.cuentaPedidaEn || pedido.total <= 0 }]),
     { etiqueta: 'Imprimir nota', icono: mdiPrinter, alElegir: () => window.print(), deshabilitada: !pedido },
     { etiqueta: 'Mover a otra mesa', icono: mdiSwapHorizontal, alElegir: () => setMoviendo(true), deshabilitada: !pedido },
@@ -325,6 +332,7 @@ function HojaNota({ id }: { id: number }) {
             <span className="rotulo-negro h-10">Cliente:</span>
             <input
               value={cliente}
+              disabled={guardando}
               onChange={(e) => cambiarCliente(e.target.value.slice(0, 60))}
               onBlur={confirmarCliente}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -381,21 +389,22 @@ function HojaNota({ id }: { id: number }) {
               }
             />
           ))}
-          {borrador.lineas.map((l) => (
-            <div key={l.clave} className="animate-destello">
-              <FilaBorrador
-                linea={l}
-                carta={carta}
-                indice={indice}
-                alCambiar={(parcial) => borrador.cambiar(l.clave, parcial)}
-                alQuitar={() => borrador.quitar(l.clave)}
-                alLibre={() => setLibre({ abierto: true, linea: l })}
-              />
-            </div>
-          ))}
-          <FilaNueva carta={carta} deshabilitada={pagado} alElegir={(p) => borrador.agregar(p)} alLibre={() => setLibre({ abierto: true })} />
-
-          <PieNota total={total} filas={pagos} setFilas={setPagos} medios={ajustes.medios} pagos={pedido?.pagos ?? []} pagado={pagado} sinCobro={sinCobro} />
+          <fieldset disabled={guardando} className="min-w-0">
+            {borrador.lineas.map((l) => (
+              <div key={l.clave} className="animate-destello">
+                <FilaBorrador
+                  linea={l}
+                  carta={carta}
+                  indice={indice}
+                  alCambiar={(parcial) => borrador.cambiar(l.clave, parcial)}
+                  alQuitar={() => borrador.quitar(l.clave)}
+                  alLibre={() => setLibre({ abierto: true, linea: l })}
+                />
+              </div>
+            ))}
+            <FilaNueva carta={carta} deshabilitada={pagado} alElegir={(p) => borrador.agregar(p)} alLibre={() => setLibre({ abierto: true })} />
+            <PieNota total={total} filas={pagos} setFilas={setPagos} medios={ajustes.medios} pagos={pedido?.pagos ?? []} pagado={pagado} sinCobro={sinCobro} />
+          </fieldset>
 
           {pagado && (
             <span className="sello pointer-events-none absolute right-6 bottom-24 px-3 py-1 text-[20px] text-verde-2 opacity-80 lg:right-[230px] lg:bottom-6">PAGADO</span>
@@ -404,7 +413,7 @@ function HojaNota({ id }: { id: number }) {
 
         {/* Limpiar y Guardar, como los dos botones al pie de la nota del Excel */}
         <div className="mt-4 hidden items-center justify-between gap-3 lg:flex">
-          <Boton variante="limpiar" icono={mdiBroom} onClick={() => void limpiar()} disabled={!hayAlgo} className="h-11 min-w-36 text-[15px]">
+          <Boton variante="limpiar" icono={mdiBroom} onClick={() => void limpiar()} disabled={!hayAlgo || guardando} className="h-11 min-w-36 text-[15px]">
             Limpiar
           </Boton>
           <div className="flex items-center gap-2">
@@ -427,7 +436,7 @@ function HojaNota({ id }: { id: number }) {
 
       {/* En el celular, los botones quedan siempre a mano sobre las pestañas */}
       <div className="no-imprimir fixed inset-x-0 bottom-[calc(44px+env(safe-area-inset-bottom))] z-20 flex items-center gap-2 border-t border-reja bg-hoja/95 px-2 py-2 backdrop-blur lg:hidden print:hidden">
-        <Boton variante="limpiar" icono={mdiBroom} onClick={() => void limpiar()} disabled={!hayAlgo} className="h-11 px-3">
+        <Boton variante="limpiar" icono={mdiBroom} onClick={() => void limpiar()} disabled={!hayAlgo || guardando} className="h-11 px-3">
           Limpiar
         </Boton>
         <span className="min-w-0 flex-1 text-center leading-tight">

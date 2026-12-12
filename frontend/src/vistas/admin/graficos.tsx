@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { fechaCorta, sumarDias } from '../../lib/formato'
 
 /**
  * Gráficos sin librería, con el estilo de los de Sheets que el local ya usaba
@@ -9,6 +10,23 @@ import { motion } from 'motion/react'
  */
 
 export const PALETA = ['#4285f4', '#ea4335', '#fbbc04', '#34a853', '#ff6d01', '#46bdc6', '#7baaf7', '#f07b72', '#a142f4', '#9aa0a6']
+const MES_CORTO = new Intl.DateTimeFormat('es-PE', { month: 'short', timeZone: 'UTC' })
+
+/** Para rangos largos, agrupa los días en meses sin volver a consultar el reporte. */
+export function tendenciaVentas(ventas: { fecha: string; ventas: number }[], desde: string, hasta: string) {
+  const porMes = hasta > sumarDias(desde, 61)
+  const clave = (fecha: string) => porMes ? fecha.slice(0, 7) : fecha
+  const cantidades = new Map<string, number>()
+  for (const v of ventas) cantidades.set(clave(v.fecha), (cantidades.get(clave(v.fecha)) ?? 0) + v.ventas)
+  const datos = []
+  for (let fecha = desde; fecha <= hasta; fecha = sumarDias(fecha, 1)) {
+    const periodo = clave(fecha)
+    if (fecha !== desde && periodo === clave(sumarDias(fecha, -1))) continue
+    const etiqueta = porMes ? MES_CORTO.format(new Date(`${fecha}T12:00:00Z`)).replace('.', '') : fechaCorta(fecha)
+    datos.push({ etiqueta, detalle: porMes ? `${etiqueta} ${periodo.slice(0, 4)}` : etiqueta, valor: cantidades.get(periodo) ?? 0 })
+  }
+  return { datos, porMes }
+}
 
 export function useAncho<T extends HTMLElement>() {
   const ref = useRef<T>(null)
@@ -144,6 +162,7 @@ export function Barras({
   alto = 230,
   color = PALETA[0],
   vacio = 'Sin ventas en este periodo',
+  linea = false,
 }: {
   datos: { etiqueta: string; valor: number; detalle?: string; resaltar?: boolean }[]
   formato: (v: number) => string
@@ -151,6 +170,7 @@ export function Barras({
   alto?: number
   color?: string
   vacio?: string
+  linea?: boolean
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>()
   const [activa, setActiva] = useState<number | null>(null)
@@ -165,6 +185,7 @@ export function Barras({
   const w = Math.max(2, Math.min(42, paso * 0.68))
   const cada = Math.max(1, Math.ceil(datos.length / Math.max(1, Math.floor(util / 46))))
   const y = (v: number) => arriba + (alto - abajo - arriba) * (1 - v / tope)
+  const centro = (i: number) => izq + paso * (i + 0.5)
 
   return (
     <div ref={ref} className="relative w-full" style={{ height: alto }}>
@@ -172,7 +193,7 @@ export function Barras({
         <p className="grid h-full place-items-center text-[13.5px] text-tinta-3">{vacio}</p>
       ) : (
         ancho > 0 && (
-          <svg width={ancho} height={alto} role="img" aria-label="Gráfico de barras">
+          <svg width={ancho} height={alto} role="img" aria-label={linea ? 'Tendencia de ventas' : 'Gráfico de barras'}>
             {ejes.map((v) => (
               <g key={v}>
                 <line x1={izq} x2={ancho - 4} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#9aa0a6' : '#e8eaed'} />
@@ -181,13 +202,17 @@ export function Barras({
                 </text>
               </g>
             ))}
+            {linea && <polyline points={datos.map((d, i) => `${centro(i)},${y(d.valor)}`).join(' ')} fill="none" stroke={color} strokeWidth={2.5} />}
             {datos.map((d, i) => {
               const x = izq + paso * i + (paso - w) / 2
               const h = (alto - abajo) - y(d.valor)
               return (
                 <g key={i} onPointerEnter={() => setActiva(i)} onPointerLeave={() => setActiva(null)}>
                   <rect x={izq + paso * i} y={0} width={paso} height={alto - abajo} fill="transparent" />
-                  <motion.rect
+                  {linea ? (
+                    <circle cx={centro(i)} cy={y(d.valor)} r={activa === i ? 5 : 3} fill={color} />
+                  ) : (
+                    <motion.rect
                     x={x}
                     width={w}
                     initial={{ y: alto - abajo, height: 0 }}
@@ -195,7 +220,8 @@ export function Barras({
                     transition={{ duration: 0.45, delay: Math.min(i, 30) * 0.012, ease: [0.2, 0.8, 0.2, 1] }}
                     fill={d.resaltar ? '#ea4335' : color}
                     opacity={activa === null || activa === i ? 1 : 0.55}
-                  />
+                    />
+                  )}
                   {i % cada === 0 && (
                     <text x={x + w / 2} y={alto - 8} textAnchor="middle" className="fill-tinta-2 text-[11px] tabular-nums">
                       {d.etiqueta}

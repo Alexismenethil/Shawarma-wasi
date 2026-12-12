@@ -69,6 +69,7 @@ export async function api<T>(ruta: string, opciones: Opciones = {}): Promise<T> 
     if (opciones.señal?.aborted || sesionActual()?.token !== token || cabeceras()['x-sucursal'] !== headers['x-sucursal']) {
       throw new DOMException('La petición ya no corresponde a esta pantalla.', 'AbortError')
     }
+    if (!navigator.onLine) throw new ErrorApi('Sin conexión con el servidor.', 0)
     let respuesta: Response
     let datos: { error?: string; enProceso?: boolean }
     try {

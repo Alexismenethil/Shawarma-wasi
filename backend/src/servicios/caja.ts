@@ -98,6 +98,7 @@ async function armarArqueo(c: CajaCompleta): Promise<ArqueoCaja> {
     conteo: (c.conteo as Conteo | null) ?? null,
     fondoSiguiente: c.fondoSiguiente,
     observacion: c.observacion,
+    observacionVentas: c.observacionVentas,
     movimientos: c.movimientos.map((m) => ({
       id: m.id,
       tipo: m.tipo,
@@ -203,7 +204,7 @@ export async function quitarMovimiento(sucursalId: number, usuario: Usuario, id:
 export async function cerrarCaja(
   sucursalId: number,
   usuario: Usuario,
-  d: { contado: number; conteo?: Conteo | null; fondoSiguiente?: number | null; observacion?: string | null },
+  d: { contado: number; conteo?: Conteo | null; fondoSiguiente?: number | null; observacion?: string | null; observacionVentas?: string | null },
 ) {
   const conteo = d.conteo ? Object.fromEntries(DENOMINACIONES.map((x) => [String(x.valor), d.conteo![x.valor] ?? 0]).filter(([, n]) => Number(n) > 0)) : null
   if (conteo && sumarConteo(conteo) !== d.contado) throw new ErrorNegocio('El total contado no coincide con los billetes y monedas.')
@@ -223,6 +224,7 @@ export async function cerrarCaja(
         conteo: conteo ?? Prisma.DbNull,
         fondoSiguiente: d.fondoSiguiente ?? null,
         observacion: d.observacion?.trim() || null,
+        ...(d.observacionVentas !== undefined && { observacionVentas: d.observacionVentas?.trim() || null }),
       },
     })
     await tx.eventoCaja.create({ data: { cajaId: caja.id, tipo: 'CIERRE', usuarioId: usuario.id, monto: d.contado, diferencia: d.contado - esperado } })

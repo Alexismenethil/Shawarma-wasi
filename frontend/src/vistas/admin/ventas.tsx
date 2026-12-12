@@ -1,9 +1,10 @@
+import { Fragment } from 'react'
 import { mdiCash, mdiDownload, mdiReceiptText, mdiScaleBalance, mdiSilverwareForkKnife } from '@mdi/js'
 import { useRecurso } from '../../lib/recurso'
 import { fechaCorta, soles } from '../../lib/formato'
 import { Boton } from '../../componentes/boton'
-import { Barras, Delta, PALETA, Torta } from './graficos'
-import { Kpi, Pagina, Panel, Tabla, descargarCsv, enSoles, solesCortos } from './piezas'
+import { Barras, Delta, PALETA, Torta, tendenciaVentas } from './graficos'
+import { Kpi, ObservacionesVentas, Pagina, Panel, Tabla, descargarCsv, enSoles, solesCortos } from './piezas'
 import { FiltroRango, useRango } from './rango'
 import type { ReporteRango } from './tipos'
 
@@ -11,10 +12,11 @@ const diaSemana = (f: string) => new Date(`${f}T12:00:00`).toLocaleDateString('e
 
 /** «VentasFecha» y «Tendencia» del Excel: cuánto se vendió cada día del rango y con qué se pagó. */
 export function Ventas() {
-  const rango = useRango('30')
-  const { datos: d } = useRecurso<ReporteRango>(`/reportes/rango?desde=${rango.desde}&hasta=${rango.hasta}`, () => false)
+  const rango = useRango('mes')
+  const { datos: d } = useRecurso<ReporteRango>(`/reportes/rango?desde=${rango.desde}&hasta=${rango.hasta}`, (c) => !!c.caja)
   const conVenta = d?.serie.filter((s) => s.ventas > 0).length ?? 0
   const mejor = d?.serie.reduce((m, s) => (s.ventas > m.ventas ? s : m), d.serie[0])
+  const tendencia = d && tendenciaVentas(d.serie, d.desde, d.hasta)
 
   const descargar = () =>
     d &&
@@ -72,10 +74,11 @@ export function Ventas() {
         </Panel>
       )}
 
-      <Panel titulo="Tendencia de Ventas" className="mt-4">
+      <Panel titulo={tendencia?.porMes ? 'Tendencia de ventas por mes' : 'Tendencia de ventas por día'} className="mt-4">
         <Barras
           alto={260}
-          datos={(d?.serie ?? []).map((s) => ({ etiqueta: s.fecha.slice(8), valor: s.ventas, detalle: `${diaSemana(s.fecha)} ${fechaCorta(s.fecha)} · ${s.pedidos} pedidos`, resaltar: s === mejor && s.ventas > 0 }))}
+          datos={tendencia?.datos ?? []}
+          linea
           formato={enSoles}
           formatoEje={(v) => (v >= 100000 ? `${(v / 100000).toLocaleString('es-PE')}k` : String(v / 100))}
         />
@@ -96,13 +99,23 @@ export function Ventas() {
             }
           >
             {[...(d?.serie ?? [])].reverse().map((s) => (
-              <tr key={s.fecha} className={s.ventas ? '' : 'text-tinta-3'}>
-                <td>
-                  <span className="inline-block w-9 text-tinta-3 capitalize">{diaSemana(s.fecha)}</span> {fechaCorta(s.fecha)}
-                </td>
-                <td className="text-center tabular-nums">{s.pedidos || ''}</td>
-                <td className="text-right tabular-nums">{s.ventas ? soles(s.ventas) : s.fecha === rango.hoy ? '' : 'cerrado'}</td>
-              </tr>
+              <Fragment key={s.fecha}>
+                <tr className={s.ventas ? '' : 'text-tinta-3'}>
+                  <td>
+                    <span className="inline-block w-9 text-tinta-3 capitalize">{diaSemana(s.fecha)}</span> {fechaCorta(s.fecha)}
+                  </td>
+                  <td className="text-center tabular-nums">{s.pedidos || ''}</td>
+                  <td className="text-right tabular-nums">{s.ventas || s.observacionesVentas?.length ? soles(s.ventas) : s.fecha === rango.hoy ? '' : 'cerrado'}</td>
+                </tr>
+                {!!s.observacionesVentas?.length && (
+                  <tr>
+                    <td colSpan={3} className="bg-crema!">
+                      <p className="mb-1 font-medium text-ambar-oscuro">Observaciones sobre las ventas</p>
+                      <ObservacionesVentas observaciones={s.observacionesVentas} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </Tabla>
         </Panel>

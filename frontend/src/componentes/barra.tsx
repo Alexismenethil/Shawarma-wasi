@@ -16,11 +16,12 @@ export function EnLinea({ claro = false }: { claro?: boolean }) {
   const enLinea = useEnLinea()
   return (
     <span
-      className={`flex items-center gap-1.5 text-[12.5px] ${enLinea ? (claro ? 'text-white/80' : 'text-tinta-2') : 'font-medium text-[#ffb4a8]'}`}
+      role="status"
+      className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] ${enLinea ? (claro ? 'text-white/80' : 'text-tinta-2') : claro ? 'font-medium text-[#ffb4a8]' : 'font-medium text-rojo-oscuro'}`}
       title={enLinea ? 'Conectado: las pantallas se actualizan automáticamente' : 'Sin conexión: se reintenta solo'}
     >
       <Icono d={enLinea ? mdiWifi : mdiWifiOff} className="size-4" />
-      <span className="hidden sm:inline">{enLinea ? 'En línea' : 'Sin conexión'}</span>
+      <span className={enLinea ? 'sr-only sm:not-sr-only' : undefined}>{enLinea ? 'En línea' : 'Sin conexión'}</span>
     </span>
   )
 }

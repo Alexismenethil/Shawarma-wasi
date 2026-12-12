@@ -10,7 +10,7 @@ import type { ReporteRango } from './tipos'
 
 /** «Preferencias»: qué se pide más, por producto, por familia y por cocina. */
 export function Preferencias() {
-  const rango = useRango('30')
+  const rango = useRango('mes')
   const ajustes = useAjustes()
   const { datos: d } = useRecurso<ReporteRango>(`/reportes/rango?desde=${rango.desde}&hasta=${rango.hasta}`, () => false)
   const lista = d?.masVendidos ?? []

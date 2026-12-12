@@ -59,10 +59,11 @@ function consultar(token: string, sucursal: number | null) {
   let peticion: AbortController | null = null
   let fallos = 0
   let ultimaRecarga = 0
+  let ultimaActividad = Date.now()
   const sigue = () => !detenido && sesionActual()?.token === token && sucursalPedida() === sucursal
 
   const ciclo = async () => {
-    if (!sigue() || !visible()) return
+    if (!sigue() || !visible() || !navigator.onLine) return
     peticion = new AbortController()
     const limite = setTimeout(() => peticion?.abort(), 10_000)
     let mas = false
@@ -78,11 +79,13 @@ function consultar(token: string, sucursal: number | null) {
       const lote = await r.json() as Lote
       if (!sigue()) return
       if (typeof lote.cursor !== 'string' || !/^\d+$/.test(lote.cursor) || !Array.isArray(lote.cambios)) throw new Error('Respuesta incompleta.')
-      const recuperar = !conectado || lote.recargar || Date.now() - ultimaRecarga > 60_000
+      const ahora = Date.now()
+      if (!conectado || lote.recargar || lote.cambios.length) ultimaActividad = ahora
+      const recuperar = !conectado || lote.recargar || ahora - ultimaRecarga > 120_000
       // El cursor avanza solo después de procesar el lote, sin repetir sonidos.
       lote.cambios.forEach(({ cambio }) => emitir(cambio))
       cursor = lote.cursor
-      if (recuperar) { emitir(TODO); ultimaRecarga = Date.now() }
+      if (recuperar) { emitir(TODO); ultimaRecarga = ahora }
       estado(true)
       fallos = 0
       mas = !!lote.mas
@@ -93,8 +96,10 @@ function consultar(token: string, sucursal: number | null) {
     } finally {
       clearTimeout(limite)
       peticion = null
-      if (sigue() && visible()) {
-        const demora = mas ? 50 : fallos ? Math.min(30_000, 1500 * 2 ** Math.min(fallos, 4)) : 3000
+      if (sigue() && visible() && navigator.onLine) {
+        const inactivo = Date.now() - ultimaActividad
+        const intervalo = inactivo >= 300_000 ? 10_000 : inactivo >= 60_000 ? 6000 : 3000
+        const demora = mas ? 50 : fallos ? Math.min(30_000, 1500 * 2 ** Math.min(fallos, 4)) : intervalo
         reloj = setTimeout(() => void ciclo(), demora)
       }
     }
@@ -106,6 +111,7 @@ function consultar(token: string, sucursal: number | null) {
       estado(false)
       return
     }
+    ultimaActividad = Date.now()
     if (!peticion) void ciclo()
   }
   document.addEventListener('visibilitychange', despertar)

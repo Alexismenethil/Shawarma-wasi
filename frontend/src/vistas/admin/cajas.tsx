@@ -5,7 +5,7 @@ import { codigoMesa } from '@wasi/shared'
 import { useRecurso } from '../../lib/recurso'
 import { useSucursal } from '../../lib/sucursal'
 import { useAjustes } from '../../lib/ajustes'
-import { fechaCorta, fechaHora, hora, soles, textoDiferencia } from '../../lib/formato'
+import { diaLima, fechaCorta, fechaHora, hora, soles, textoDiferencia } from '../../lib/formato'
 import { Boton, Rueda } from '../../componentes/boton'
 import { Dialogo } from '../../componentes/dialogo'
 import { Icono } from '../../componentes/icono'
@@ -13,6 +13,7 @@ import { HojaArqueo, TicketCierre } from '../caja/arqueo'
 import { Imprimible } from '../caja/cobrar'
 import { Kpi, Pagina, Panel, Tabla, descargarCsv, enSoles, solesCortos } from './piezas'
 import { FiltroRango, useRango } from './rango'
+import { Barras, tendenciaVentas } from './graficos'
 
 interface TurnoCaja {
   id: number
@@ -33,7 +34,7 @@ interface TurnoCaja {
   reaperturas: number
 }
 
-const dia = (iso: string) => fechaCorta(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(iso)))
+const dia = (iso: string) => fechaCorta(diaLima(iso))
 const tono = (d: number) => (d === 0 ? 'text-verde-2' : d < 0 ? 'text-rojo' : 'text-azul-oscuro')
 
 /**
@@ -42,17 +43,21 @@ const tono = (d: number) => (d === 0 ? 'text-verde-2' : d < 0 ? 'text-rojo' : 't
  * ve en rojo; al tocar un turno se abre su arqueo completo, para imprimirlo.
  */
 export function Cajas() {
-  const rango = useRango('7')
+  const rango = useRango('semana')
   const { id: vista } = useSucursal()
   const [params, setParams] = useSearchParams()
   const elegida = Number(params.get('caja')) || null
-  const { datos } = useRecurso<TurnoCaja[]>(`/reportes/cajas?desde=${rango.desde}&hasta=${rango.hasta}`, (c) => !!c.caja)
+  const { datos, cargando } = useRecurso<TurnoCaja[]>(`/reportes/cajas?desde=${rango.desde}&hasta=${rango.hasta}`, (c) => !!c.caja)
   const todas = !vista
 
   const cerradas = datos?.filter((c) => c.diferencia !== null) ?? []
   const faltante = cerradas.reduce((s, c) => s + Math.min(0, c.diferencia!), 0)
   const sobrante = cerradas.reduce((s, c) => s + Math.max(0, c.diferencia!), 0)
   const abiertas = datos?.filter((c) => c.estado === 'ABIERTA').length ?? 0
+  const tendencia = datos && !cargando && tendenciaVentas(
+    datos.map((c) => ({ fecha: diaLima(c.abiertaEn), ventas: c.ventas })),
+    rango.desde, rango.hasta,
+  )
 
   const abrir = (id: number | null) =>
     setParams(
@@ -103,6 +108,10 @@ export function Cajas() {
         <Kpi color="rojo" icono={mdiAlertCircle} titulo="Faltó en total" valor={datos ? enSoles(-faltante) : '…'} detalle={`${cerradas.filter((c) => c.diferencia! < 0).length} cierres con faltante`} />
         <Kpi color="magenta" icono={mdiScaleBalance} titulo="Sobró en total" valor={datos ? enSoles(sobrante) : '…'} detalle={`${cerradas.filter((c) => c.diferencia === 0).length} de ${cerradas.length} cierres cuadraron`} />
       </div>
+
+      <Panel titulo={tendencia && tendencia.porMes ? 'Tendencia de ventas por mes' : 'Tendencia de ventas por día'} className="mt-4">
+        <Barras datos={tendencia ? tendencia.datos : []} formato={enSoles} formatoEje={solesCortos} linea vacio={cargando ? 'Cargando ventas…' : undefined} />
+      </Panel>
 
       <Panel titulo="Turnos de caja" estilo="excel" color="#1c4587" relleno={false} className="mt-4">
         <Tabla

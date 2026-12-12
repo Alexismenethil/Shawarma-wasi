@@ -141,6 +141,7 @@ function ArqueoYCierre({
       </div>
       {cerrando && (
         <CierreCaja
+          key={caja.id}
           arqueo={caja}
           porCobrar={estado.porCobrar}
           pendientes={pendientes}

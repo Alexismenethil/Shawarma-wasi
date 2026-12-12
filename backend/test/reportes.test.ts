@@ -78,6 +78,9 @@ describe('reportes', () => {
     assert.equal(d.anterior.desde, sumarDias(h, -13))
     assert.ok(d.masVendidos.some((p: any) => p.nombre === 'Shawarma Huamanguina'))
     assert.equal(d.estaciones.length, 4)
+    const diario = (await admin.get(`/reportes/dia?fecha=${h}`)).datos
+    const mismoDia = (await admin.get(`/reportes/rango?desde=${h}&hasta=${h}`)).datos
+    assert.deepEqual(mismoDia.totales, diario.totales)
   })
 
   it('fechas inválidas o rangos imposibles responden 400', async () => {

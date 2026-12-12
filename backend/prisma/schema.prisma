@@ -346,6 +346,7 @@ model Caja {
   /// Lo que queda en la caja para el siguiente turno; el resto se retira.
   fondoSiguiente Int?
   observacion    String?
+  observacionVentas String?
   pagos          Pago[]
   movimientos    MovimientoCaja[]
   eventos        EventoCaja[]

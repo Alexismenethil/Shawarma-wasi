@@ -26,7 +26,7 @@ const POR_PAGINA = 100
 export function Consolidado() {
   const { id: vista, sucursales } = useSucursal()
   const todas = !vista && sucursales.length > 1
-  const rango = useRango('7')
+  const rango = useRango('semana')
   const { medios } = useAjustes()
   const [q, setQ] = useState('')
   const [buscado, setBuscado] = useState('')

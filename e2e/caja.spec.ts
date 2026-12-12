@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { PIN, abrirCajaSiHaceFalta, apiDesde, entrar } from './ayuda'
+import { CLAVE_ADMIN, PIN, abrirCajaSiHaceFalta, apiDesde, entrar } from './ayuda'
 
 const soles = (c: number) => (c / 100).toFixed(2)
 
-test('caja: un egreso, el arqueo al momento, el cierre contando y la reapertura', async ({ page }) => {
+test('caja: arqueo, observación sobre las ventas y reapertura', async ({ page, browser, baseURL }) => {
   await entrar(page, 'Caja', PIN.CAJA)
   await abrirCajaSiHaceFalta(page)
 
@@ -17,7 +17,7 @@ test('caja: un egreso, el arqueo al momento, el cierre contando y la reapertura'
 
   // El arqueo lo descuenta al momento
   await page.getByRole('link', { name: 'Arqueo y cierre' }).click()
-  const { abierta } = await apiDesde<{ abierta: { esperado: number; egresos: number } }>(page, '/caja')
+  const { abierta } = await apiDesde<{ abierta: { id: number; esperado: number; egresos: number; abiertaEn: string } }>(page, '/caja')
   expect(abierta.egresos).toBeGreaterThanOrEqual(1250)
   await expect(page.getByText(`S/ ${soles(abierta.esperado)}`).first()).toBeVisible()
 
@@ -31,6 +31,9 @@ test('caja: un egreso, el arqueo al momento, el cierre contando y la reapertura'
   await page.getByLabel('Se retira').fill('5')
   await expect(page.getByLabel('Queda en caja')).toHaveText(`S/ ${soles(abierta.esperado - 100 - 500)}`)
   await page.getByPlaceholder(/Ej\. Se pagó al proveedor/).fill('Se dio vuelto de más')
+  const observacionVentas = 'Lluvia y viento desde las 6 p. m., con menos clientes.'
+  const campoVentas = page.getByRole('textbox', { name: 'Observación sobre las ventas (opcional)' })
+  await campoVentas.fill(observacionVentas)
   // El cierre muestra lo vendido por tipo de pago, no solo el total, y al pie las ventas más el fondo.
   await expect(page.getByText('Vendido en este turno')).toBeVisible()
   await expect(page.getByText(/^Ventas \+ fondo inicial/).first()).toBeVisible()
@@ -47,6 +50,22 @@ test('caja: un egreso, el arqueo al momento, el cierre contando y la reapertura'
   await expect(page.getByText('Apertura de caja')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Último cierre' })).toBeVisible()
   await expect(page.getByText('Observación: Se dio vuelto de más')).toBeVisible()
+  await expect(page.getByText(observacionVentas)).toBeVisible()
+
+  const admin = await browser.newPage({ baseURL })
+  try {
+    await entrar(admin, 'Administración', CLAVE_ADMIN)
+    const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(abierta.abiertaEn))
+    await admin.goto(`/admin/reporte-diario?fecha=${fecha}`)
+    await expect(admin.getByText(observacionVentas)).toBeVisible()
+    await admin.goto(`/admin/ventas?desde=${fecha}&hasta=${fecha}`)
+    await expect(admin.getByText(observacionVentas)).toBeVisible()
+    await admin.goto(`/admin/cajas?caja=${abierta.id}`)
+    await expect(admin.getByRole('dialog').getByText(observacionVentas)).toBeVisible()
+  } finally {
+    await admin.close()
+  }
+
   await page.getByRole('button', { name: 'Reabrir caja' }).click()
   await page.getByRole('dialog', { name: 'Reabrir caja' }).getByRole('button', { name: 'Reabrir caja' }).click()
   await expect(page.getByText('Caja reabierta')).toBeVisible()
@@ -59,4 +78,5 @@ test('caja: un egreso, el arqueo al momento, el cierre contando y la reapertura'
   await aviso.getByRole('button', { name: 'Cerrar caja' }).click()
   await expect(page).toHaveURL(/hoja=arqueo/)
   await expect(page.getByText('1. ¿Cuánto hay en el cajón?')).toBeVisible()
+  await expect(campoVentas).toHaveValue(observacionVentas)
 })
