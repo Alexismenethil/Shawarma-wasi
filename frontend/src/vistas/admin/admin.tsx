@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { mdiBell, mdiCashRegister, mdiChefHat, mdiClose, mdiKeyVariant, mdiLogout, mdiMenu, mdiRoomService, mdiStorefront, mdiViewGridOutline } from '@mdi/js'
+import { mdiBell, mdiCashRegister, mdiChefHat, mdiClose, mdiClipboardClockOutline, mdiKeyVariant, mdiLogout, mdiMenu, mdiRoomService, mdiStorefront, mdiViewGridOutline } from '@mdi/js'
 import type { MesaResumen, Rol } from '@wasi/shared'
 import { NOMBRE_ROL, nombreMesa } from '@wasi/shared'
 import { api } from '../../lib/api'
@@ -130,6 +130,11 @@ function MenuLateral({ rol, alCerrar }: { rol: Rol; alCerrar?: () => void }) {
         )}
       </div>
       <nav className="sin-barra min-h-0 flex-1 overflow-y-auto pb-4">
+        {rol === 'ADMIN' && (
+          <NavLink to="/asistencia" className={`${enlace({ isActive: false })} mb-2 border-y border-white/20`}>
+            <Icono d={mdiClipboardClockOutline} className="size-5" /> Asistencia
+          </NavLink>
+        )}
         {(['Reportes', 'Gestión'] as const).map((g) => (
           <div key={g} className="mt-3">
             <p className="px-5 pb-1.5 text-[11.5px] tracking-wider text-white/55 uppercase">{g}</p>

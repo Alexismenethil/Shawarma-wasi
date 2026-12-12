@@ -11,7 +11,10 @@ import { Icono } from './icono'
  * sistema de escritorio. La encargada y el dueño manejan dinero y personal;
  * un PIN de cuatro cifras sería poca llave para eso.
  */
-export function FormularioClave({ alEntrar }: { alEntrar?: (s: Sesion) => void }) {
+export function FormularioClave({
+  alEntrar,
+  aviso = 'Solo la encargada de sucursal y la administración.',
+}: { alEntrar?: (s: Sesion) => void; aviso?: string }) {
   const [usuario, setUsuario] = useState('')
   const [clave, setClave] = useState('')
   const [ver, setVer] = useState(false)
@@ -86,7 +89,7 @@ export function FormularioClave({ alEntrar }: { alEntrar?: (s: Sesion) => void }
         </button>
       </label>
       <p role="status" className={`flex min-h-5 items-center text-[13px] ${error ? 'text-rojo' : 'text-tinta-3'}`}>
-        {error ?? 'Solo la encargada de sucursal y la administración.'}
+        {error ?? aviso}
       </p>
       <Boton type="submit" variante="guardar" icono={mdiLogin} cargando={enviando} className="h-12 text-[15px]">
         Ingresar

@@ -39,7 +39,7 @@ function pedir() {
   return pidiendo
 }
 
-export function useAjustes(): Ajustes & { cargado: boolean } {
+export function useAjustesEstaticos(): Ajustes & { cargado: boolean } {
   const a = useSyncExternalStore(
     (o) => {
       oyentes.add(o)
@@ -50,10 +50,15 @@ export function useAjustes(): Ajustes & { cargado: boolean } {
   useEffect(() => {
     if (!actual) void pedir()
   }, [])
+  return { ...(a ?? RESPALDO), cargado: !!a }
+}
+
+export function useAjustes(): Ajustes & { cargado: boolean } {
+  const ajustes = useAjustesEstaticos()
   useCambios((c) => {
     if (c.ajustes) void pedir()
   })
-  return { ...(a ?? RESPALDO), cargado: !!a }
+  return ajustes
 }
 
 /** «Cocina 2 · Shawarmas». */

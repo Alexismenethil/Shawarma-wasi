@@ -13,6 +13,7 @@ let socket: Socket | null = null
 let claveActual: string | null = null
 let conectado = false
 let cancelar: (() => void) | null = null
+let suscripciones = 0
 const oyentesEstado = new Set<() => void>()
 const oyentesCambio = new Set<(c: Cambio) => void>()
 const emitir = (c: Cambio) => oyentesCambio.forEach((o) => o(c))
@@ -28,12 +29,8 @@ function asegurarConexion() {
   const sucursal = sucursalPedida()
   const clave = token && `${token}|${sucursal ?? 'todas'}`
   if (clave === claveActual) return
-  cancelar?.()
-  cancelar = null
-  socket?.disconnect()
-  socket = null
+  cerrarConexion()
   claveActual = clave
-  estado(false)
   if (!token) return
   if (CONSULTA) {
     cancelar = consultar(token, sucursal)
@@ -43,6 +40,15 @@ function asegurarConexion() {
   socket.on('connect', () => { estado(true); emitir(TODO) })
   socket.on('disconnect', () => estado(false))
   socket.on('cambio', emitir)
+}
+
+function cerrarConexion() {
+  cancelar?.()
+  cancelar = null
+  socket?.disconnect()
+  socket = null
+  claveActual = null
+  estado(false)
 }
 
 interface Lote {
@@ -125,7 +131,14 @@ function consultar(token: string, sucursal: number | null) {
 function usarConexion() {
   const sesion = useSesion()
   const vista = useVista()
-  useEffect(() => { asegurarConexion() }, [sesion, vista])
+  useEffect(() => {
+    suscripciones++
+    asegurarConexion()
+    return () => {
+      suscripciones--
+      queueMicrotask(() => { if (!suscripciones) cerrarConexion() })
+    }
+  }, [sesion, vista])
 }
 
 export function useEnLinea() {

@@ -447,3 +447,44 @@ export const nombreMesa = (m: { numero: number; tipo: TipoMesa }) =>
 
 export const codigoMesa = (m: { numero: number; tipo: TipoMesa }) =>
   `${m.tipo === 'SALON' ? 'M' : 'L'}${m.numero}`
+
+export const TURNOS_ASISTENCIA = ['MANANA', 'TARDE'] as const
+export type TurnoAsistencia = (typeof TURNOS_ASISTENCIA)[number]
+export const HORARIOS_ASISTENCIA: Record<TurnoAsistencia, { nombre: string; ingreso: string; salida: string }> = {
+  MANANA: { nombre: 'Mañana', ingreso: '08:00', salida: '13:00' },
+  TARDE: { nombre: 'Tarde', ingreso: '17:00', salida: '23:00' },
+}
+export const TIPOS_MARCA_ASISTENCIA = ['INGRESO', 'SALIDA'] as const
+export type TipoMarcaAsistencia = (typeof TIPOS_MARCA_ASISTENCIA)[number]
+export const MEDIOS_ASISTENCIA = ['DNI', 'QR', 'BARRAS'] as const
+export type MedioAsistencia = (typeof MEDIOS_ASISTENCIA)[number]
+export const FORMATO_DNI = /^[0-9]{8}$/
+
+export interface TrabajadorAsistencia {
+  id: number
+  nombre: string
+  dni: string
+  activo: boolean
+}
+
+export interface MarcaAsistencia {
+  id: number
+  trabajadorId: number
+  nombreMarcado: string
+  turno: TurnoAsistencia
+  tipo: TipoMarcaAsistencia
+  horaAsistencia: string
+}
+
+export interface RegistroAsistencia {
+  fecha: string
+  repetida: boolean
+  marca: MarcaAsistencia
+}
+
+export interface MarcaAuditoriaAsistencia extends MarcaAsistencia {
+  dniMarcado: string
+  horaExacta: string
+  medio: MedioAsistencia
+  registradaPor: { id: number; nombre: string }
+}

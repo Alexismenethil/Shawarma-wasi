@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from '../env.js'
 import { z } from 'zod'
-import { ESTACIONES, MAX_PAGOS_NOTA, ROLES } from '@wasi/shared'
+import { FORMATO_DNI, MEDIOS_ASISTENCIA, TIPOS_MARCA_ASISTENCIA, TURNOS_ASISTENCIA, ESTACIONES, MAX_PAGOS_NOTA, ROLES } from '@wasi/shared'
 import { cambiarClave, exigir, ingresarConClave, ingresarConPin, sucursalDe } from '../servicios/auth.js'
 import * as pedidos from '../servicios/pedidos.js'
 import * as cocina from '../servicios/cocina.js'
@@ -17,6 +17,8 @@ import * as ajustes from '../servicios/ajustes.js'
 import * as mesas from '../servicios/mesas.js'
 import * as caja from '../servicios/caja.js'
 import * as sucursales from '../servicios/sucursales.js'
+import * as asistencia from '../servicios/asistencia.js'
+import { hoyEnLima } from '../fechas.js'
 
 export const api = Router()
 
@@ -87,6 +89,45 @@ escribir('post', '/auth/clave', enPanel, async (req, res) => {
 /** El nombre del negocio, sus sucursales, cocinas y medios de pago: lo ve hasta la pantalla de entrada. */
 api.get('/ajustes', async (_req, res) => {
   res.json(await ajustes.leerAjustes())
+})
+
+// ─── Asistencia ─────────────────────────────────────────────────────────
+const dniAsistencia = z.string().trim().regex(FORMATO_DNI, 'Escribe los 8 dígitos del DNI.')
+const datosTrabajadorAsistencia = z.object({ nombre: texto(100), dni: dniAsistencia })
+
+api.get('/asistencia/trabajadores', soloAdmin, async (_req, res) => {
+  res.json(await asistencia.listarTrabajadores())
+})
+
+escribir('post', '/asistencia/trabajadores', soloAdmin, async (req, res) => {
+  res.status(201).json(await asistencia.guardarTrabajador(datosTrabajadorAsistencia.parse(req.body)))
+})
+
+escribir('patch', '/asistencia/trabajadores/:id', soloAdmin, async (req, res) => {
+  const datos = datosTrabajadorAsistencia.extend({ activo: z.boolean() }).parse(req.body)
+  res.json(await asistencia.guardarTrabajador(datos, id(req.params.id)))
+})
+
+api.get('/asistencia/marcas', soloAdmin, async (req, res) => {
+  const dia = fecha.optional().parse(req.query.fecha) ?? hoyEnLima()
+  res.json({ fecha: dia, marcas: await asistencia.listarMarcas(dia) })
+})
+
+escribir('post', '/asistencia/marcas', soloAdmin, async (req, res) => {
+  const datos = z.object({
+    dni: dniAsistencia,
+    turno: z.enum(TURNOS_ASISTENCIA),
+    tipo: z.enum(TIPOS_MARCA_ASISTENCIA),
+    medio: z.enum(MEDIOS_ASISTENCIA),
+  }).parse(req.body)
+  const registro = await asistencia.registrarMarca(datos, req.usuario!.id)
+  res.status(registro.repetida ? 200 : 201).json(registro)
+})
+
+api.get('/asistencia/auditoria', soloAdmin, async (req, res) => {
+  const dia = fecha.optional().parse(req.query.fecha) ?? hoyEnLima()
+  const despues = req.query.despues === undefined ? undefined : id(req.query.despues)
+  res.json({ fecha: dia, ...await asistencia.listarAuditoria(dia, despues) })
 })
 
 // ─── Mozo (y caja, que también anota) ────────────────────────────────────

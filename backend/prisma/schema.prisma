@@ -144,8 +144,52 @@ model Usuario {
   cajasCerradas   Caja[]           @relation("CajaCerrada")
   movimientosCaja MovimientoCaja[]
   eventosCaja     EventoCaja[]
+  marcasAsistencia MarcaAsistencia[]
 
   @@index([sucursalId])
+}
+
+enum TurnoAsistencia {
+  MANANA
+  TARDE
+}
+
+enum TipoMarcaAsistencia {
+  INGRESO
+  SALIDA
+}
+
+enum MedioAsistencia {
+  DNI
+  QR
+  BARRAS
+}
+
+model TrabajadorAsistencia {
+  id     Int               @id @default(autoincrement())
+  nombre String
+  dni    String            @unique @db.Char(8)
+  activo Boolean           @default(true)
+  marcas MarcaAsistencia[]
+}
+
+model MarcaAsistencia {
+  id              Int                 @id @default(autoincrement())
+  trabajadorId    Int
+  trabajador      TrabajadorAsistencia @relation(fields: [trabajadorId], references: [id])
+  registradaPorId Int
+  registradaPor   Usuario             @relation(fields: [registradaPorId], references: [id])
+  nombreMarcado   String
+  dniMarcado      String              @db.Char(8)
+  fecha           DateTime            @db.Date
+  turno           TurnoAsistencia
+  tipo            TipoMarcaAsistencia
+  medio           MedioAsistencia
+  horaAsistencia  DateTime            @db.Timestamptz(3)
+  horaExacta      DateTime            @db.Timestamptz(3)
+
+  @@unique([fecha, trabajadorId, turno, tipo])
+  @@index([fecha, horaExacta(sort: Desc), id(sort: Desc)])
 }
 
 /// La columna «Producto» del Excel: Shawarma, Artesanal-Carne, Caldo…

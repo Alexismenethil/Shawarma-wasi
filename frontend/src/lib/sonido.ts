@@ -26,8 +26,8 @@ export function silenciar(valor: boolean) {
 export const audioDespierto = () => ctx?.state === 'running'
 
 export function despertarAudio() {
-  if (!ctx) ctx = new AudioContext()
-  if (ctx.state === 'suspended') void ctx.resume()
+  if (!ctx && typeof AudioContext !== 'undefined') ctx = new AudioContext()
+  if (ctx?.state === 'suspended') void ctx.resume().catch(() => {})
 }
 
 /**
@@ -100,7 +100,7 @@ export function toque() {
 /** El navegador puede dormir el audio si la pantalla estuvo quieta: se despierta antes de sonar. */
 function listo() {
   if (silencio || !ctx) return false
-  if (ctx.state !== 'running') void ctx.resume()
+  if (ctx.state !== 'running') void ctx.resume().catch(() => {})
   return true
 }
 

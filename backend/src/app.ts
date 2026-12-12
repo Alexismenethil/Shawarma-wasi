@@ -59,7 +59,7 @@ export function crearApp({ servirWeb = true } = {}) {
     app.use((req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/socket.io') || path.extname(req.path)) return next()
       res.setHeader('cache-control', 'no-cache')
-      res.sendFile(path.join(WEB, 'index.html'))
+      res.sendFile('index.html', { root: WEB })
     })
   }
 
