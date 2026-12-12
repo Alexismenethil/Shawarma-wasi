@@ -196,4 +196,17 @@ describe('Vercel: instancias independientes y caídas', () => {
     const reiniciar = (await mozoA.get<Lote>('/cambios?desde=9223372036854775807')).datos
     assert.equal(reiniciar.recargar, true)
   })
+
+  it('recupera un cursor vencido una sola vez aunque el cron aún no lo haya limpiado', async () => {
+    const vencido = await prisma.aviso.create({ data: { cambio: { mesas: true }, creadoEn: new Date(Date.now() - 25 * 3600_000) } })
+    try {
+      const recuperado = (await mozoA.get<Lote>(`/cambios?desde=${vencido.id}`)).datos
+      assert.equal(recuperado.recargar, true)
+      assert.deepEqual(recuperado.cambios, [])
+      const alDia = (await mozoA.get<Lote>(`/cambios?desde=${recuperado.cursor}`)).datos
+      assert.deepEqual(alDia, { cursor: recuperado.cursor, cambios: [], mas: false, recargar: false })
+    } finally {
+      await prisma.aviso.delete({ where: { id: vencido.id } })
+    }
+  })
 })

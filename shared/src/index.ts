@@ -363,6 +363,8 @@ export interface EventoCaja {
   diferencia: number | null
 }
 
+export const MAX_OBSERVACION_VENTAS = 300
+
 /**
  * El arqueo de un turno de caja, como la hoja «Arqueo» del Excel:
  *   esperado = fondo inicial + cobros en efectivo + ingresos − egresos
@@ -392,6 +394,7 @@ export interface ArqueoCaja {
   conteo: Conteo | null
   fondoSiguiente: number | null
   observacion: string | null
+  observacionVentas: string | null
   movimientos: MovimientoCaja[]
   eventos: EventoCaja[]
 }

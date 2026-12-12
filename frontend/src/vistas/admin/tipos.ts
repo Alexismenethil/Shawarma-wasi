@@ -62,6 +62,12 @@ export interface SucursalDelDia {
   enCurso: { pedidos: number; total: number }
   caja: { estado: 'ABIERTA' | 'CERRADA'; abiertaPor: string; abiertaEn: string; cerradaEn: string | null; diferencia: number | null } | null
 }
+export interface ObservacionVentas {
+  cajaId: number
+  sucursal: string
+  cerradaEn: string
+  texto: string
+}
 export interface ReporteDia {
   fecha: string
   totales: Totales
@@ -69,6 +75,7 @@ export interface ReporteDia {
   porHora: { hora: number; ventas: number; pedidos: number }[]
   estaciones: PorEstacion[]
   masVendidos: Vendido[]
+  observacionesVentas: ObservacionVentas[]
   enCurso: { pedidos: number; total: number }
   /** Cada sucursal (o solo la elegida). */
   sucursales: SucursalDelDia[]
@@ -79,7 +86,7 @@ export interface ReporteRango {
   hasta: string
   totales: Totales
   anterior: Totales & { desde: string; hasta: string }
-  serie: { fecha: string; ventas: number; pedidos: number }[]
+  serie: { fecha: string; ventas: number; pedidos: number; observacionesVentas: ObservacionVentas[] }[]
   metodos: Metodo[]
   estaciones: PorEstacion[]
   familias: { familia: string; unidades: number; monto: number }[]

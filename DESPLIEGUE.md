@@ -4,8 +4,10 @@ Un proyecto de Vercel entrega el frontend por CDN y la API por una función Node
 Una base PostgreSQL de Neon guarda pedidos, cobros, avisos y reintentos. No necesita
 Render, Redis, otro servidor ni un servicio de WebSocket.
 
-La sincronización en este despliegue usa una consulta cada 3 segundos por pestaña
-visible y con sesión. Al ocultarla se pausa; al volver, recupera los cambios. Los
+La sincronización consulta cada 3 segundos por pestaña visible y con sesión
+mientras hay actividad. Pasa a 6 segundos tras un minuto sin cambios y a 10
+segundos tras cinco minutos. Al ocultar la pestaña se pausa; al volver, consulta
+de inmediato. Los
 avisos se conservan 24 horas; después de ese plazo se recarga el estado completo.
 Una desconexión no confirma un cobro: solo se muestra como guardado tras confirmarse
 la transacción. Operación, avisos y respuesta del reintento se guardan juntos.
@@ -131,14 +133,36 @@ sin depender de una única memoria. No sustituye una comprobación posterior en 
   respuestas de reintento vencidas. Vercel envía `Authorization: Bearer CRON_SECRET`.
 - No añadas monitores que llamen a `/salud` cada minuto: cada llamada consulta Neon y
   puede mantener la base despierta, consumiendo su cuota gratuita.
-- Una pestaña visible consulta cambios unas 1 200 veces por hora. Úsalo para pruebas
-  con pocos dispositivos, cierra pestañas al terminar y revisa **Usage** en Vercel y
-  Neon. Free no significa recursos ilimitados ni disponibilidad garantizada.
+- Una pestaña visible consulta hasta unas 1 200 veces por hora con actividad
+  continua. El intervalo aumenta en horas tranquilas. Revisa **Usage** en Vercel
+  para CPU de funciones y en Neon para almacenamiento, cómputo y transferencia.
 - Vercel Hobby es para uso personal no comercial. Antes de entregar para operar el
   restaurante, revisa el plan y el proveedor. Esta preparación no crea cuentas ni
   contrata servicios de pago.
-- Revisa los límites vigentes de Neon y su ventana de restauración; guarda copias
-  propias con `npm run db:respaldo` usando la conexión directa.
+- En Neon, revisa por separado almacenamiento, cómputo mensual y transferencia.
+  `pg_database_size` mide una base; el panel de Neon muestra las cuotas del proyecto.
+
+### Respaldo y prueba de restauración
+
+Desde la raíz del repositorio, carga explícitamente el entorno de producción con
+su `DIRECT_URL`. Usa un `pg_dump` de la misma versión mayor que PostgreSQL o de
+una posterior. El archivo queda en `respaldos/` con permisos privados. Se publica
+en esa carpeta con su nombre definitivo cuando termina `pg_dump`.
+
+```bash
+node --env-file=.env.deploy.local backend/scripts/respaldo.mjs
+```
+
+Para verificar la copia, restaúrala en una base local vacía y separada. Sustituye
+el nombre del archivo por el que imprimió el comando de respaldo.
+
+```bash
+createdb wasi_respaldo_revision
+pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+  -d wasi_respaldo_revision respaldos/wasi-FECHA.dump
+psql -d wasi_respaldo_revision -c 'SELECT count(*) FROM "Pedido";'
+psql -d wasi_respaldo_revision -c 'SELECT count(*) FROM "Pago";'
+```
 
 Referencias oficiales: [Vercel Hobby](https://vercel.com/docs/plans/hobby),
 [Neon Free](https://neon.com/pricing),

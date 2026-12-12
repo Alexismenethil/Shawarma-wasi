@@ -1,41 +1,47 @@
-// npm run db:respaldo — copia completa de la base (la de DATABASE_URL) en
-// respaldos/wasi-AAAA-MM-DD-HHMM.dump, en esta máquina. Usa pg_dump si está
-// instalado; si no, el de Docker (postgres:17, la misma versión que Neon).
-//
-// Para producción, desde tu máquina:
-//   DATABASE_URL="postgresql://…neon.tech/neondb?sslmode=require" npm run db:respaldo
-// Para volver a un respaldo (¡reemplaza lo que haya en esa base!):
-//   pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" respaldos/wasi-….dump
+// Producción: node --env-file=.env.deploy.local backend/scripts/respaldo.mjs
 import path from 'node:path'
-import { createWriteStream, mkdirSync, rmSync, statSync } from 'node:fs'
+import { createWriteStream } from 'node:fs'
+import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
 import { spawn, spawnSync } from 'node:child_process'
+import { pipeline } from 'node:stream/promises'
 import { config as cargarEnv } from 'dotenv'
 
 const RAIZ = path.resolve(import.meta.dirname, '..', '..')
 cargarEnv({ path: path.join(RAIZ, '.env'), quiet: true })
-const url = process.env.DATABASE_URL
-if (!url) throw new Error('Falta DATABASE_URL')
+const origen = process.env.DIRECT_URL || process.env.DATABASE_URL
+if (!origen) throw new Error('Falta DIRECT_URL o DATABASE_URL.')
+const url = new URL(origen)
+if (url.hostname.includes('-pooler.')) throw new Error('Usa la conexión directa de Postgres (DIRECT_URL) para el respaldo.')
+const password = decodeURIComponent(url.password)
+url.password = ''
+if (!url.searchParams.has('connect_timeout')) url.searchParams.set('connect_timeout', '20')
 
-const ahora = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', dateStyle: 'short', timeStyle: 'short' }).format(new Date())
+const ahora = new Date().toISOString().replaceAll(':', '-')
 const carpeta = path.join(RAIZ, 'respaldos')
-mkdirSync(carpeta, { recursive: true })
-const archivo = path.join(carpeta, `wasi-${ahora.replace(' ', '-').replace(':', '')}.dump`)
+await mkdir(carpeta, { recursive: true, mode: 0o700 })
+const temporal = await mkdtemp(path.join(carpeta, '.respaldo-'))
+const parcial = path.join(temporal, 'wasi.dump')
+const archivo = path.join(carpeta, `wasi-${ahora}.dump`)
 
-// Sin pg_dump en la máquina, el de un contenedor (desde Docker, «localhost» es la máquina misma).
 const local = spawnSync('pg_dump', ['--version'], { stdio: 'ignore' }).status === 0
-const [comando, args] = local
-  ? ['pg_dump', ['-Fc', '--no-owner', url]]
-  : ['docker', ['run', '--rm', '--network', 'host', 'postgres:17', 'pg_dump', '-Fc', '--no-owner', url.replace('@localhost:', '@host.docker.internal:')]]
+if (!local && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) url.hostname = 'host.docker.internal'
+const args = ['-Fc', '--dbname', url.toString()]
+const entorno = { ...process.env, ...(password && { PGPASSWORD: password }) }
+const proceso = local
+  ? spawn('pg_dump', args, { env: entorno, stdio: ['ignore', 'pipe', 'inherit'] })
+  : spawn('docker', ['run', '--rm', '-e', 'PGPASSWORD', 'postgres:18', 'pg_dump', ...args], { env: entorno, stdio: ['ignore', 'pipe', 'inherit'] })
 
-console.log(`\n  Respaldo de la base con ${local ? 'pg_dump' : 'Docker (postgres:17)'}…`)
-const salida = createWriteStream(archivo)
-const proceso = spawn(comando, args, { stdio: ['ignore', 'pipe', 'inherit'] })
-proceso.stdout.pipe(salida)
-// Termina cuando pg_dump terminó y el archivo quedó escrito en el disco.
-const [codigo] = await Promise.all([new Promise((listo) => proceso.on('close', listo)), new Promise((listo) => salida.on('finish', listo))])
-if (codigo !== 0) {
-  console.error('  No se pudo hacer el respaldo.')
-  rmSync(archivo, { force: true })
-  process.exit(typeof codigo === 'number' ? codigo : 1)
+try {
+  const [codigo] = await Promise.all([
+    new Promise((resolver, rechazar) => { proceso.once('error', rechazar); proceso.once('close', resolver) }),
+    pipeline(proceso.stdout, createWriteStream(parcial, { flags: 'wx', mode: 0o600 })),
+  ])
+  if (codigo !== 0) throw new Error('pg_dump no pudo completar el respaldo. Comprueba la conexión y la versión de pg_dump.')
+  const { size } = await stat(parcial)
+  if (!size) throw new Error('El respaldo está vacío.')
+  await rename(parcial, archivo)
+  console.log(`Respaldo: ${path.relative(RAIZ, archivo)} (${(size / 1024).toFixed(0)} KiB)`)
+} finally {
+  if (proceso.exitCode === null && proceso.signalCode === null) proceso.kill()
+  await rm(temporal, { recursive: true, force: true })
 }
-console.log(`  Listo: ${path.relative(RAIZ, archivo)} (${(statSync(archivo).size / 1024).toFixed(0)} KB)\n`)

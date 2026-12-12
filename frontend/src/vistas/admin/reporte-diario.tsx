@@ -8,7 +8,7 @@ import { useSucursal } from '../../lib/sucursal'
 import { fechaLarga, hora, hoyLima, soles } from '../../lib/formato'
 import { Boton } from '../../componentes/boton'
 import { textoDetalle } from '../mozo/filas'
-import { CampoFecha, Pagina, Panel, Tabla, descargarCsv } from './piezas'
+import { CampoFecha, ObservacionesVentas, Pagina, Panel, Tabla, descargarCsv } from './piezas'
 import type { ReporteDia } from './tipos'
 
 /**
@@ -23,7 +23,7 @@ export function ReporteDiario() {
   const { medios } = useAjustes()
   const { id: vista, sucursales } = useSucursal()
   const todas = !vista && sucursales.length > 1
-  const { datos: d } = useRecurso<ReporteDia>(`/reportes/dia?fecha=${fecha}`, (c) => !!c.mesas)
+  const { datos: d } = useRecurso<ReporteDia>(`/reportes/dia?fecha=${fecha}`, (c) => !!c.mesas || !!c.caja)
   const nombre = (clave: string) => medios.find((m) => m.clave === clave)?.nombre ?? clave
   const pedidos = [...(d?.pedidos ?? [])].reverse()
 
@@ -70,6 +70,11 @@ export function ReporteDiario() {
         </>
       }
     >
+      {!!d?.observacionesVentas?.length && (
+        <Panel titulo="Observaciones sobre las ventas" estilo="excel" color="#b45f06" className="mb-4">
+          <ObservacionesVentas observaciones={d.observacionesVentas} />
+        </Panel>
+      )}
       <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
         <Panel titulo="Reporte Diario" estilo="excel" color="#e06666" relleno={false}>
           <Tabla

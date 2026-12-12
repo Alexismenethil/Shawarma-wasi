@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { mdiAlertCircle, mdiAlertOctagon, mdiCalculator, mdiCashLock, mdiCheckCircle, mdiFormatListChecks } from '@mdi/js'
 import type { ArqueoCaja, Conteo, MesaResumen } from '@wasi/shared'
-import { DENOMINACIONES, nombreMesa, sumarConteo } from '@wasi/shared'
+import { DENOMINACIONES, MAX_OBSERVACION_VENTAS, nombreMesa, sumarConteo } from '@wasi/shared'
 import { api } from '../../lib/api'
 import { useAjustes } from '../../lib/ajustes'
 import { fechaHora, hora, soles, textoDiferencia } from '../../lib/formato'
@@ -82,6 +82,12 @@ export function HojaArqueo({ arqueo, compacta = false }: { arqueo: ArqueoCaja; c
           </>
         )}
         {arqueo.observacion && <p className="border-b border-reja bg-crema px-3 py-2 text-[13.5px] text-ambar-oscuro">Observación: {arqueo.observacion}</p>}
+        {cerrada && arqueo.observacionVentas && (
+          <div className="border-b border-reja bg-crema px-3 py-2 text-[13.5px]">
+            <p className="font-medium text-ambar-oscuro">Observación sobre las ventas</p>
+            <p className="whitespace-pre-wrap wrap-anywhere">{arqueo.observacionVentas}</p>
+          </div>
+        )}
       </section>
 
       <div className="grid content-start gap-4">
@@ -242,6 +248,7 @@ export function CierreCaja({
   // Lo que se saca del cajón al cerrar. Vacío = no se saca nada: todo lo contado queda en la caja.
   const [retiroTexto, setRetiroTexto] = useState('')
   const [observacion, setObservacion] = useState('')
+  const [observacionVentas, setObservacionVentas] = useState(arqueo.observacionVentas ?? '')
   const [cerrando, setCerrando] = useState(false)
 
   const contado = modo === 'billetes' ? sumarConteo(conteo) : aCentimos(totalTexto)
@@ -321,7 +328,13 @@ export function CierreCaja({
     setCerrando(true)
     try {
       await api('/caja/cerrar', {
-        cuerpo: { contado, conteo: modo === 'billetes' ? conteo : null, fondoSiguiente: fondo, observacion: observacion.trim() || null },
+        cuerpo: {
+          contado,
+          conteo: modo === 'billetes' ? conteo : null,
+          fondoSiguiente: fondo,
+          observacion: observacion.trim() || null,
+          observacionVentas: observacionVentas.trim() || null,
+        },
       })
       avisar(`Caja cerrada · ${textoDiferencia(diferencia)}`, diferencia === 0 ? 'ok' : 'info')
       alCerrar()
@@ -435,6 +448,18 @@ export function CierreCaja({
               onChange={(e) => setObservacion(e.target.value.slice(0, 200))}
               rows={2}
               placeholder="Ej. Se pagó al proveedor de pan sin anotarlo"
+              className="campo h-auto py-2 font-normal"
+            />
+          </label>
+
+          <label className="grid gap-1.5 text-[14px] font-medium">
+            <span>Observación sobre las ventas <span className="font-normal text-tinta-3">(opcional)</span></span>
+            <textarea
+              value={observacionVentas}
+              onChange={(e) => setObservacionVentas(e.target.value)}
+              maxLength={MAX_OBSERVACION_VENTAS}
+              rows={2}
+              placeholder="Ej. La lluvia y el viento redujeron la afluencia en la noche."
               className="campo h-auto py-2 font-normal"
             />
           </label>

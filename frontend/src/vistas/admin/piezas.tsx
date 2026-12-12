@@ -2,11 +2,12 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { motion } from 'motion/react'
 import { mdiCheckBold, mdiChevronRight, mdiStorefront } from '@mdi/js'
-import { soles } from '../../lib/formato'
+import { fechaHora, soles } from '../../lib/formato'
 import { elegirVista, useSucursal } from '../../lib/sucursal'
 import { avisar } from '../../componentes/avisos'
 import { Rueda } from '../../componentes/boton'
 import { Icono } from '../../componentes/icono'
+import type { ObservacionVentas } from './tipos'
 
 /**
  * Las piezas del panel de administración: páginas, paneles con barra de
@@ -24,6 +25,19 @@ export const TONO = {
   turquesa: '#134f5c',
 } as const
 export type Tono = keyof typeof TONO
+
+export function ObservacionesVentas({ observaciones }: { observaciones: ObservacionVentas[] }) {
+  return (
+    <ul className="grid gap-2 text-[13.5px] text-tinta">
+      {observaciones.map((o) => (
+        <li key={o.cajaId}>
+          <p className="font-medium text-tinta-2">{o.sucursal} · Caja N° {o.cajaId} · Cierre {fechaHora(o.cerradaEn)}</p>
+          <p className="whitespace-pre-wrap wrap-anywhere">{o.texto}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 export function Pagina({ titulo, detalle, acciones, children }: { titulo: string; detalle?: ReactNode; acciones?: ReactNode; children: ReactNode }) {
   return (
