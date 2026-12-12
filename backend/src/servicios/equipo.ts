@@ -180,6 +180,9 @@ export async function actualizarMiembro(quien: Usuario, id: number, d: Partial<D
   }
 
   const u = await prisma.usuario.update({ where: { id }, data: datos, include: conNotas })
+  if (actual.rol === 'ADMIN' && (!u.activo || u.rol !== 'ADMIN' || d.clave)) {
+    await prisma.dispositivoAsistencia.deleteMany({ where: { usuarioId: id } })
+  }
   olvidarSesion(id)
   return serializar(u)
 }

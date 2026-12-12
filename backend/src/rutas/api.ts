@@ -18,6 +18,7 @@ import * as mesas from '../servicios/mesas.js'
 import * as caja from '../servicios/caja.js'
 import * as sucursales from '../servicios/sucursales.js'
 import * as asistencia from '../servicios/asistencia.js'
+import * as accesoAsistencia from '../servicios/acceso-asistencia.js'
 import { hoyEnLima } from '../fechas.js'
 
 export const api = Router()
@@ -95,6 +96,28 @@ api.get('/ajustes', async (_req, res) => {
 const dniAsistencia = z.string().trim().regex(FORMATO_DNI, 'Escribe los 8 dígitos del DNI.')
 const datosTrabajadorAsistencia = z.object({ nombre: texto(100), dni: dniAsistencia })
 
+api.get('/asistencia/acceso', async (req, res) => {
+  res.json(await accesoAsistencia.estadoAccesoAsistencia(req))
+})
+
+api.post('/asistencia/acceso/dispositivo', soloAdmin, async (req, res) => {
+  const { pin: nuevo, actual } = z.object({ pin, actual: z.string().min(1).max(72) }).parse(req.body)
+  res.json(await accesoAsistencia.configurarPinAsistencia(req, res, nuevo, actual))
+})
+
+api.delete('/asistencia/acceso/dispositivo', soloAdmin, async (req, res) => {
+  res.json(await accesoAsistencia.quitarPinAsistencia(req, res))
+})
+
+api.post('/asistencia/acceso/entrar', async (req, res) => {
+  const { pin: ingresado } = z.object({ pin }).parse(req.body)
+  res.json(await accesoAsistencia.ingresarPinAsistencia(req, res, ingresado))
+})
+
+api.post('/asistencia/acceso/salir', async (req, res) => {
+  res.json(await accesoAsistencia.salirPinAsistencia(req, res))
+})
+
 api.get('/asistencia/trabajadores', soloAdmin, async (_req, res) => {
   res.json(await asistencia.listarTrabajadores())
 })
@@ -113,7 +136,7 @@ api.get('/asistencia/marcas', soloAdmin, async (req, res) => {
   res.json({ fecha: dia, marcas: await asistencia.listarMarcas(dia) })
 })
 
-escribir('post', '/asistencia/marcas', soloAdmin, async (req, res) => {
+escribir('post', '/asistencia/marcas', accesoAsistencia.puedeMarcarAsistencia, async (req, res) => {
   const datos = z.object({
     dni: dniAsistencia,
     turno: z.enum(TURNOS_ASISTENCIA),

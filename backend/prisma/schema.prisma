@@ -145,8 +145,23 @@ model Usuario {
   movimientosCaja MovimientoCaja[]
   eventosCaja     EventoCaja[]
   marcasAsistencia MarcaAsistencia[]
+  dispositivosAsistencia DispositivoAsistencia[]
 
   @@index([sucursalId])
+}
+
+model DispositivoAsistencia {
+  hash        String    @id
+  usuarioId   Int
+  usuario     Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  pinHash     String
+  fallos      Int       @default(0)
+  venceEn     DateTime  @db.Timestamptz(3)
+  sesionHash  String?
+  sesionHasta DateTime? @db.Timestamptz(3)
+
+  @@index([usuarioId])
+  @@index([venceEn])
 }
 
 enum TurnoAsistencia {

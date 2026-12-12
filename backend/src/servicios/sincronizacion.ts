@@ -73,6 +73,7 @@ export async function limpiarTemporales() {
     prisma.aviso.deleteMany({ where: { creadoEn: { lt: new Date(Date.now() - RETENCION_MS) } } }),
     prisma.intentoAcceso.deleteMany({ where: { ultimo: { lt: new Date(Date.now() - RETENCION_MS) } } }),
     prisma.idempotencia.deleteMany({ where: { creadoEn: { lt: new Date(Date.now() - 2 * RETENCION_MS) } } }),
+    prisma.dispositivoAsistencia.deleteMany({ where: { venceEn: { lt: new Date() } } }),
   ])
   return { avisos: avisos.count, intentos: intentos.count, reintentos: reintentos.count }
 }

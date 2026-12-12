@@ -45,6 +45,7 @@ interface Opciones {
   metodo?: string
   cuerpo?: unknown
   señal?: AbortSignal
+  accesoAsistencia?: 'admin' | 'dispositivo'
   /**
    * La clave del envío. Si la respuesta se pierde, se reintenta con la misma y
    * el servidor no lo repite (idempotencia.ts). Sin clave, cada llamada lleva
@@ -63,10 +64,11 @@ export async function api<T>(ruta: string, opciones: Opciones = {}): Promise<T> 
   const metodo = opciones.metodo ?? (opciones.cuerpo === undefined ? 'GET' : 'POST')
   const clave = metodo === 'GET' ? undefined : (opciones.clave ?? idAlAzar())
   const token = sesionActual()?.token
-  const headers = cabeceras()
+  const porDispositivo = opciones.accesoAsistencia === 'dispositivo'
+  const headers = porDispositivo ? {} : cabeceras()
   for (let intento = 0; ; intento++) {
     const puedeReintentar = intento < REINTENTOS_MS.length
-    if (opciones.señal?.aborted || sesionActual()?.token !== token || cabeceras()['x-sucursal'] !== headers['x-sucursal']) {
+    if (opciones.señal?.aborted || sesionActual()?.token !== token || (!porDispositivo && cabeceras()['x-sucursal'] !== headers['x-sucursal'])) {
       throw new DOMException('La petición ya no corresponde a esta pantalla.', 'AbortError')
     }
     if (!navigator.onLine) throw new ErrorApi('Sin conexión con el servidor.', 0)
@@ -88,7 +90,7 @@ export async function api<T>(ruta: string, opciones: Opciones = {}): Promise<T> 
       continue
     }
     if (!respuesta.ok) {
-      if (respuesta.status === 401 && token && sesionActual()?.token === token) guardarSesion(null)
+      if (respuesta.status === 401 && !porDispositivo && token && sesionActual()?.token === token) guardarSesion(null)
       throw new ErrorApi(datos.error ?? 'Algo salió mal.', respuesta.status)
     }
     return datos as T
@@ -110,6 +112,7 @@ async function pedirUnaVez(url: string, metodo: string, opciones: Opciones, clav
       },
       body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
       signal: limite.signal,
+      credentials: opciones.accesoAsistencia ? 'include' : 'same-origin',
       cache: 'no-store',
     })
     const datos = await respuesta.json().catch((e: unknown) => {

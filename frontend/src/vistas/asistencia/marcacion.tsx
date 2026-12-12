@@ -3,7 +3,7 @@ import { mdiArrowRight, mdiCheckCircleOutline, mdiImageOutline, mdiQrcodeScan, m
 import { FORMATO_DNI, HORARIOS_ASISTENCIA, TIPOS_MARCA_ASISTENCIA, TURNOS_ASISTENCIA, type MedioAsistencia, type RegistroAsistencia, type TipoMarcaAsistencia, type TurnoAsistencia } from '@wasi/shared'
 import { Boton } from '../../componentes/boton'
 import { Icono } from '../../componentes/icono'
-import { api } from '../../lib/api'
+import { api, ErrorApi } from '../../lib/api'
 import { despertarAudio, sonarOk, vibrar } from '../../lib/sonido'
 import { fechaCorta, hora, hoyLima } from '../../lib/formato'
 import { Panel } from '../admin/piezas'
@@ -31,7 +31,9 @@ function sugerirMarca(ahora: Date) {
   })
 }
 
-export function Marcacion({ ahora, alRegistrar }: { ahora: Date; alRegistrar: (registro: RegistroAsistencia) => void }) {
+export function Marcacion({
+  ahora, alRegistrar, alVencerPin,
+}: { ahora: Date; alRegistrar: (registro: RegistroAsistencia) => void; alVencerPin?: () => void }) {
   const [manual, setManual] = useState<OpcionMarca | null>(null)
   const [cambiar, setCambiar] = useState(false)
   const [dni, setDni] = useState('')
@@ -53,7 +55,7 @@ export function Marcacion({ ahora, alRegistrar }: { ahora: Date; alRegistrar: (r
     setError('')
     setResultado(null)
     try {
-      const registro = await api<RegistroAsistencia>('/asistencia/marcas', { cuerpo: { dni: codigo, turno, tipo, medio } })
+      const registro = await api<RegistroAsistencia>('/asistencia/marcas', { cuerpo: { dni: codigo, turno, tipo, medio }, accesoAsistencia: alVencerPin ? 'dispositivo' : undefined })
       setResultado(registro)
       setDni('')
       alRegistrar(registro)
@@ -62,12 +64,13 @@ export function Marcacion({ ahora, alRegistrar }: { ahora: Date; alRegistrar: (r
         vibrar(40)
       }
     } catch (e) {
-      setError((e as Error).message)
+      if (e instanceof ErrorApi && e.estado === 401 && alVencerPin) alVencerPin()
+      else setError((e as Error).message)
     } finally {
       enCurso.current = false
       setOcupado(false)
     }
-  }, [alRegistrar, manual])
+  }, [alRegistrar, alVencerPin, manual])
 
   const alLeer = useCallback((codigo: string, medio: MedioAsistencia) => {
     setCamara(null)

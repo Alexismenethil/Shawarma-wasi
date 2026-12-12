@@ -105,6 +105,7 @@ export async function cambiarClave(id: number, actual: string, nueva: string) {
   const u = await prisma.usuario.findUnique({ where: { id } })
   if (!u?.claveHash || !(await coincide(actual, u.claveHash))) throw new ErrorNegocio('La contraseña actual no es correcta.')
   await prisma.usuario.update({ where: { id }, data: { claveHash: cifrar(nueva) } })
+  await prisma.dispositivoAsistencia.deleteMany({ where: { usuarioId: id } })
 }
 
 export function leerToken(token: string | undefined): Usuario | null {

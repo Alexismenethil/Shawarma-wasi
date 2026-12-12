@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { prisma } from '../src/db.js'
 import { horarioDeMarca } from '../src/servicios/asistencia.js'
-import { Cliente, conApi, ingresar } from './ayuda.js'
+import { ADMIN, Cliente, conApi, ingresar } from './ayuda.js'
 
 const app = conApi()
 
@@ -108,4 +108,50 @@ test('la auditoría limita cada bloque y recorre marcas con la misma hora sin sa
   const ids = [...primero.marcas, ...segundo.marcas].map((m) => m.id)
   assert.equal(new Set(ids).size, 53)
   assert.deepEqual(ids, ids.toSorted((a, b) => b - a))
+})
+
+test('el PIN se limita a marcar desde el navegador autorizado y se bloquea tras cinco fallos', async () => {
+  const admin = await ingresar(app.url, 'ADMIN')
+  const mozo = await ingresar(app.url, 'MOZO')
+  const navegador = new Cliente(app.url)
+  const acceso = '/api/asistencia/acceso'
+  const pin = '0248'
+  const crearPin = { pin, actual: ADMIN.clave }
+
+  assert.equal((await mozo.pedir('POST', `${acceso}/dispositivo`, crearPin)).estado, 403)
+  assert.equal((await admin.pedir('POST', `${acceso}/dispositivo`, { pin, actual: 'incorrecta' })).estado, 403)
+  const creado = await admin.pedir('POST', `${acceso}/dispositivo`, crearPin)
+  assert.equal(creado.estado, 200, creado.texto)
+  const credencial = creado.cabeceras.getSetCookie().find((c) => c.startsWith('wasi_dispositivo_asistencia='))!
+  assert.match(credencial, /HttpOnly/)
+  assert.match(credencial, /SameSite=Strict/)
+  assert.match(credencial, /Path=\/api\/asistencia/)
+  const dispositivo = credencial.split(';')[0]
+  assert.equal((await navegador.pedir('POST', `${acceso}/entrar`, { pin })).estado, 401)
+
+  const dni = '01472583'
+  const envio = { dni, turno: 'MANANA', tipo: 'INGRESO', medio: 'DNI' }
+  assert.equal((await admin.post('/asistencia/trabajadores', { nombre: 'Marcación con PIN', dni })).estado, 201)
+  const marcar = (cookie: string) => navegador.pedir('POST', '/api/asistencia/marcas', envio, { cookie })
+  assert.equal((await marcar(dispositivo)).estado, 401)
+  const entrada = await navegador.pedir('POST', `${acceso}/entrar`, { pin }, { cookie: dispositivo })
+  assert.equal(entrada.estado, 200, entrada.texto)
+  assert.equal(entrada.datos.activa, true)
+  const sesion = entrada.cabeceras.getSetCookie()[0].split(';')[0]
+  const cookie = `${dispositivo}; ${sesion}`
+  assert.equal((await marcar(cookie)).estado, 201)
+  assert.equal((await navegador.pedir('POST', '/api/asistencia/marcas', envio, { cookie, origin: 'https://otro-sitio.example' })).estado, 403)
+  for (const ruta of ['/api/auth/yo', '/api/asistencia/marcas', '/api/asistencia/trabajadores', '/api/asistencia/auditoria', '/api/admin/equipo']) {
+    assert.equal((await navegador.pedir('GET', ruta, undefined, { cookie })).estado, 401, ruta)
+  }
+  assert.equal((await navegador.pedir('POST', '/api/asistencia/trabajadores', { nombre: 'Otro', dni: '01234568' }, { cookie })).estado, 401)
+  assert.equal((await navegador.pedir('POST', `${acceso}/salir`, {}, { cookie })).estado, 200)
+  assert.equal((await marcar(cookie)).estado, 401)
+  assert.equal((await navegador.pedir('GET', acceso, undefined, { cookie })).datos.habilitado, true)
+
+  const fallos = await Promise.all(Array.from({ length: 5 }, () => navegador.pedir('POST', `${acceso}/entrar`, { pin: '9999' }, { cookie: dispositivo })))
+  assert.deepEqual(fallos.map((r) => r.estado).toSorted(), [401, 401, 401, 401, 429])
+  assert.equal((await navegador.pedir('POST', `${acceso}/entrar`, { pin }, { cookie: dispositivo })).estado, 429)
+  assert.equal((await admin.pedir('DELETE', `${acceso}/dispositivo`, undefined, { cookie: dispositivo })).estado, 200)
+  assert.equal((await navegador.pedir('GET', acceso, undefined, { cookie: dispositivo })).datos.habilitado, false)
 })
