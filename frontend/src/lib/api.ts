@@ -41,6 +41,9 @@ const REINTENTOS_MS = [700, 2000]
 const DE_PASO = new Set([502, 503, 504])
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Quien quiera saber que esta pestaña acaba de guardar algo (tiempo-real.ts pregunta enseguida qué cambió). */
+export const alGuardar = new Set<() => void>()
+
 interface Opciones {
   metodo?: string
   cuerpo?: unknown
@@ -93,6 +96,7 @@ export async function api<T>(ruta: string, opciones: Opciones = {}): Promise<T> 
       if (respuesta.status === 401 && !porDispositivo && token && sesionActual()?.token === token) guardarSesion(null)
       throw new ErrorApi(datos.error ?? 'Algo salió mal.', respuesta.status)
     }
+    if (metodo !== 'GET') alGuardar.forEach((f) => f())
     return datos as T
   }
 }

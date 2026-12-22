@@ -210,8 +210,8 @@ No necesita Render, Redis ni otro servicio de tiempo real.
 La base se prepara antes desde el equipo con la conexión directa; la API usa
 la conexión pooled. Las previews tienen su propia base y secretos.
 
-La sincronización consulta avisos persistidos cada tres segundos por pestaña
-visible. Operación, aviso y respuesta de reintento se confirman juntos: si una
+La sincronización consulta avisos persistidos cada 5 a 60 segundos por pestaña
+visible, según el movimiento. Operación, aviso y respuesta de reintento se confirman juntos: si una
 instancia cae, otra puede devolver lo confirmado. Los límites de acceso también
 se guardan en la base, y los cambios de sesión y de carta no dependen de memoria
 compartida. El cron diario de Hobby limpia los registros temporales.

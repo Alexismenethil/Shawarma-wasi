@@ -171,9 +171,15 @@ describe('Vercel: instancias independientes y caídas', () => {
     assert.equal(creada.estado, 200, creada.texto)
     const temporal = await ingresar(b.url, 'MOZO', '8496')
     assert.equal((await temporal.get('/auth/yo')).estado, 200)
+    // Al día, la respuesta corta («nada nuevo») también tiene que revisar la sesión.
+    const { cursor } = (await temporal.get<Lote>('/cambios')).datos
+    assert.deepEqual((await temporal.get<Lote>(`/cambios?desde=${cursor}`)).datos, { cursor, cambios: [], mas: false, recargar: false })
     assert.equal((await adminA.patch(`/admin/equipo/${creada.datos.id}`, { activo: false })).estado, 200)
     assert.equal((await temporal.get('/auth/yo')).estado, 401)
     assert.equal((await temporal.get('/cambios')).estado, 401)
+    const ultimo = (await mozoA.get<Lote>('/cambios')).datos.cursor
+    assert.equal((await mozoA.get(`/cambios?desde=${ultimo}`)).estado, 200)
+    assert.equal((await temporal.get(`/cambios?desde=${ultimo}`)).estado, 401)
   })
 
   it('dos altas simultáneas con el mismo PIN crean solo una persona, aun en distintas sucursales', async () => {
@@ -190,6 +196,7 @@ describe('Vercel: instancias independientes y caídas', () => {
     assert.equal((await mozoA.get('/cambios?desde=-1')).estado, 400)
     assert.equal((await mozoA.get('/cambios?desde=99999999999999999999')).estado, 400)
     assert.equal((await new Cliente(a.url).get('/cambios')).estado, 401)
+    assert.equal((await new Cliente(a.url).get('/cambios?desde=0')).estado, 401)
     assert.equal((await new Cliente(a.url).get('/interno/limpiar')).estado, 401)
     const cron = await new Cliente(a.url).pedir('GET', '/api/interno/limpiar', undefined, { authorization: `Bearer ${process.env.CRON_SECRET}` })
     assert.equal(cron.estado, 200, cron.texto)

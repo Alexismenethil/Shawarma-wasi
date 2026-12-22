@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import type { Cambio } from '@wasi/shared'
-import { prisma } from '../db.js'
+import { pool, prisma } from '../db.js'
 import { contexto, type AvisoPendiente } from '../contexto.js'
 import { companeras, nombreDe } from './cocina-compartida.js'
 
@@ -31,6 +31,21 @@ export async function guardarAvisos(): Promise<AvisoPendiente[]> {
 
 const RETENCION_MS = 24 * 3600_000
 const LIMITE = 200
+
+/**
+ * Lo que casi siempre se responde: «nada nuevo». Una sola consulta comprueba que
+ * la persona y su sucursal siguen activas y cuál es el último aviso; sin pasar
+ * por Prisma. Si algo no cuadra devuelve false y decide el camino completo.
+ */
+export async function sinNovedad(usuarioId: number, desde: string): Promise<boolean> {
+  const { rows } = await pool.query<{ vigente: boolean; ultimo: string }>({
+    text: `SELECT u."activo" AND COALESCE(s."activa", true) AS vigente,
+        COALESCE((SELECT a."id" FROM "Aviso" a WHERE a."creadoEn" >= $2 ORDER BY a."id" DESC LIMIT 1), 0)::text AS ultimo
+      FROM "Usuario" u LEFT JOIN "Sucursal" s ON s."id" = u."sucursalId" WHERE u."id" = $1`,
+    values: [usuarioId, new Date(Date.now() - RETENCION_MS)],
+  })
+  return !!rows[0]?.vigente && rows[0].ultimo === desde
+}
 
 export async function leerCambios(desde: string | undefined, sucursalId: number | null) {
   const vigenteDesde = new Date(Date.now() - RETENCION_MS)

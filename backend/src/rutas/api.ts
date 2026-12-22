@@ -1,13 +1,13 @@
 import { Router, type Request, type Response, type RequestHandler } from 'express'
 import { ejecutarEscritura } from '../servicios/idempotencia.js'
-import { leerCambios } from '../servicios/sincronizacion.js'
+import { leerCambios, sinNovedad } from '../servicios/sincronizacion.js'
 import { limpiarTemporales } from '../servicios/sincronizacion.js'
 import { timingSafeEqual } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from '../env.js'
 import { z } from 'zod'
 import { ESTACIONES, FORMATO_DNI, MAX_OBSERVACION_VENTAS, MAX_PAGOS_NOTA, MEDIOS_ASISTENCIA, ROLES, TIPOS_MARCA_ASISTENCIA, TURNOS_ASISTENCIA } from '@wasi/shared'
-import { cambiarClave, exigir, ingresarConClave, ingresarConPin, sucursalDe } from '../servicios/auth.js'
+import { cambiarClave, exigir, ingresarConClave, ingresarConPin, leerToken, sucursalDe } from '../servicios/auth.js'
 import * as pedidos from '../servicios/pedidos.js'
 import * as cocina from '../servicios/cocina.js'
 import * as carta from '../servicios/carta.js'
@@ -62,7 +62,12 @@ api.post('/auth/entrar', async (req, res) => {
   res.json(await ingresarConClave(d.usuario, d.clave, ipDe(req)))
 })
 
-api.get('/cambios', exigir(), async (req, res) => {
+api.get('/cambios', async (req, res, next) => {
+  const { desde } = req.query
+  const usuario = leerToken(req.get('authorization')?.match(/^Bearer (.+)$/)?.[1])
+  if (!usuario || typeof desde !== 'string' || !/^\d{1,19}$/.test(desde) || !(await sinNovedad(usuario.id, desde))) return next()
+  res.json({ cursor: desde, cambios: [], mas: false, recargar: false })
+}, exigir(), async (req, res) => {
   const desde = z.string().regex(/^\d{1,19}$/).optional().parse(req.query.desde)
   res.json(await leerCambios(desde, req.sucursalId ?? null))
 })

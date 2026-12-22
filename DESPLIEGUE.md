@@ -4,10 +4,19 @@ Un proyecto de Vercel entrega el frontend por CDN y la API por una función Node
 Una base PostgreSQL de Neon guarda pedidos, cobros, avisos y reintentos. No necesita
 Render, Redis, otro servidor ni un servicio de WebSocket.
 
-La sincronización consulta cada 3 segundos por pestaña visible y con sesión
-mientras hay actividad. Pasa a 6 segundos tras un minuto sin cambios y a 10
-segundos tras cinco minutos. Al ocultar la pestaña se pausa; al volver, consulta
-de inmediato. Los
+Cada pestaña visible y con sesión pregunta si hay cambios, más seguido con
+movimiento y más espaciado en la calma, para no agotar el procesador del plan:
+
+| Sin cambios desde hace | Cocina | Las demás |
+|---|---|---|
+| menos de 2 minutos | 5 s | 8 s |
+| 2 minutos | 10 s | 15 s |
+| 10 minutos | 15 s | 30 s |
+| 1 hora | 30 s | 60 s |
+
+Pregunta de inmediato al guardar algo, al volver a la pestaña y al tocar una
+pantalla que estaba en calma. Oculta, se pausa. Los ritmos están en
+`frontend/src/lib/tiempo-real.ts`. Los
 avisos se conservan 24 horas; después de ese plazo se recarga el estado completo.
 Una desconexión no confirma un cobro: solo se muestra como guardado tras confirmarse
 la transacción. Operación, avisos y respuesta del reintento se guardan juntos.
@@ -133,8 +142,8 @@ sin depender de una única memoria. No sustituye una comprobación posterior en 
   respuestas de reintento vencidas. Vercel envía `Authorization: Bearer CRON_SECRET`.
 - No añadas monitores que llamen a `/salud` cada minuto: cada llamada consulta Neon y
   puede mantener la base despierta, consumiendo su cuota gratuita.
-- Una pestaña visible consulta hasta unas 1 200 veces por hora con actividad
-  continua. El intervalo aumenta en horas tranquilas. Revisa **Usage** en Vercel
+- Una pestaña visible consulta hasta unas 450 veces por hora con actividad
+  continua (720 en cocina) y 60 en horas tranquilas (120 en cocina). Revisa **Usage** en Vercel
   para CPU de funciones y en Neon para almacenamiento, cómputo y transferencia.
 - Vercel Hobby es para uso personal no comercial. Antes de entregar para operar el
   restaurante, revisa el plan y el proveedor. Esta preparación no crea cuentas ni

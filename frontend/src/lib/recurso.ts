@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Cambio } from '@wasi/shared'
 import { api } from './api'
-import { useCambios } from './tiempo-real'
+import { CONSULTA, TODO, useCambios } from './tiempo-real'
 import { useVista } from './sucursal'
 
 /**
@@ -15,6 +15,7 @@ export function useRecurso<T>(ruta: string | null, leTocaElCambio: (c: Cambio) =
   const [cargando, setCargando] = useState(true)
   const vigente = useRef(0)
   const vista = useVista()
+  const enCola = useRef(false)
 
   const recargar = useCallback(async () => {
     if (!ruta) return
@@ -36,13 +37,21 @@ export function useRecurso<T>(ruta: string | null, leTocaElCambio: (c: Cambio) =
   useEffect(() => {
     setCargando(true)
     void recargar()
+    // En Vercel, al volver a la pestaña la sincronización ya avisa que se pida todo: aquí sería pedirlo dos veces.
+    if (CONSULTA && leTocaElCambio(TODO)) return
     const alVolver = () => document.visibilityState === 'visible' && void recargar()
     document.addEventListener('visibilitychange', alVolver)
     return () => document.removeEventListener('visibilitychange', alVolver)
   }, [recargar])
 
   useCambios((c) => {
-    if (leTocaElCambio(c)) void recargar()
+    if (!leTocaElCambio(c) || enCola.current) return
+    // Varios avisos llegan juntos en una misma consulta: se recarga una sola vez.
+    enCola.current = true
+    queueMicrotask(() => {
+      enCola.current = false
+      void recargar()
+    })
   })
 
   return { datos, setDatos, error, cargando, recargar }

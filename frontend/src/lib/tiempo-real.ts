@@ -1,14 +1,14 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { io, type Socket } from 'socket.io-client'
 import type { Cambio } from '@wasi/shared'
-import { URL_API } from './api'
+import { alGuardar, URL_API } from './api'
 import { sesionActual, useSesion, guardarSesion } from './sesion'
 import { sucursalPedida, useVista } from './sucursal'
 
 /** Una conexión por pestaña. Vercel usa consultas cortas y avisos persistidos. */
-const CONSULTA = import.meta.env.VITE_SINCRONIZACION === 'consulta'
+export const CONSULTA = import.meta.env.VITE_SINCRONIZACION === 'consulta'
 const visible = () => document.visibilityState !== 'hidden'
-const TODO: Cambio = { mesas: true, cocina: true, carta: true, ajustes: true, caja: true }
+export const TODO: Cambio = { mesas: true, cocina: true, carta: true, ajustes: true, caja: true }
 let socket: Socket | null = null
 let claveActual: string | null = null
 let conectado = false
@@ -58,6 +58,26 @@ interface Lote {
   mas?: boolean
 }
 
+/**
+ * Cada cuánto se pregunta, según lo que pasó en la pestaña. Cada consulta gasta
+ * procesador del plan de Vercel, que es limitado: con movimiento se pregunta
+ * seguido y en la calma se espacia. La cocina nadie la toca y tiene que sonar
+ * sola, así que siempre pregunta más seguido que las demás.
+ */
+const RITMOS = [
+  { calmaMs: 60 * 60_000, cocina: 30_000, resto: 60_000 },
+  { calmaMs: 10 * 60_000, cocina: 15_000, resto: 30_000 },
+  { calmaMs: 2 * 60_000, cocina: 10_000, resto: 15_000 },
+]
+const CON_MOVIMIENTO = { cocina: 5_000, resto: 8_000 }
+/** Aunque no lleguen avisos, cada tanto se vuelve a pedir todo, por si acaso. */
+const REPASO_MS = 10 * 60_000
+
+function ritmo(calma: number) {
+  const r = RITMOS.find((x) => calma >= x.calmaMs) ?? CON_MOVIMIENTO
+  return location.pathname.startsWith('/cocina') ? r.cocina : r.resto
+}
+
 function consultar(token: string, sucursal: number | null) {
   let cursor: string | undefined
   let detenido = false
@@ -66,11 +86,15 @@ function consultar(token: string, sucursal: number | null) {
   let fallos = 0
   let ultimaRecarga = 0
   let ultimaActividad = Date.now()
+  let ultimaConsulta = 0
+  let otraVez = false
   const sigue = () => !detenido && sesionActual()?.token === token && sucursalPedida() === sucursal
 
   const ciclo = async () => {
     if (!sigue() || !visible() || !navigator.onLine) return
     peticion = new AbortController()
+    ultimaConsulta = Date.now()
+    otraVez = false
     const limite = setTimeout(() => peticion?.abort(), 10_000)
     let mas = false
     try {
@@ -87,7 +111,7 @@ function consultar(token: string, sucursal: number | null) {
       if (typeof lote.cursor !== 'string' || !/^\d+$/.test(lote.cursor) || !Array.isArray(lote.cambios)) throw new Error('Respuesta incompleta.')
       const ahora = Date.now()
       if (!conectado || lote.recargar || lote.cambios.length) ultimaActividad = ahora
-      const recuperar = !conectado || lote.recargar || ahora - ultimaRecarga > 120_000
+      const recuperar = !conectado || lote.recargar || ahora - ultimaRecarga > REPASO_MS
       // El cursor avanza solo después de procesar el lote, sin repetir sonidos.
       lote.cambios.forEach(({ cambio }) => emitir(cambio))
       cursor = lote.cursor
@@ -103,9 +127,7 @@ function consultar(token: string, sucursal: number | null) {
       clearTimeout(limite)
       peticion = null
       if (sigue() && visible() && navigator.onLine) {
-        const inactivo = Date.now() - ultimaActividad
-        const intervalo = inactivo >= 300_000 ? 10_000 : inactivo >= 60_000 ? 6000 : 3000
-        const demora = mas ? 50 : fallos ? Math.min(30_000, 1500 * 2 ** Math.min(fallos, 4)) : intervalo
+        const demora = fallos ? Math.min(30_000, 1500 * 2 ** Math.min(fallos, 4)) : mas || otraVez ? 50 : ritmo(Date.now() - ultimaActividad)
         reloj = setTimeout(() => void ciclo(), demora)
       }
     }
@@ -120,6 +142,25 @@ function consultar(token: string, sucursal: number | null) {
     ultimaActividad = Date.now()
     if (!peticion) void ciclo()
   }
+  const preguntarYa = () => {
+    if (!visible() || !navigator.onLine) return
+    if (peticion) { otraVez = true; return }
+    clearTimeout(reloj)
+    void ciclo()
+  }
+  // Lo que esta pestaña acaba de guardar se ve enseguida, sin esperar el turno.
+  const guardado = () => {
+    ultimaActividad = Date.now()
+    preguntarYa()
+  }
+  // Alguien toca una pantalla que estaba en calma: se pone al día en ese momento.
+  const tocada = () => {
+    ultimaActividad = Date.now()
+    if (!fallos && ultimaActividad - ultimaConsulta > CON_MOVIMIENTO.resto) preguntarYa()
+  }
+  alGuardar.add(guardado)
+  window.addEventListener('pointerdown', tocada, { passive: true })
+  window.addEventListener('keydown', tocada)
   document.addEventListener('visibilitychange', despertar)
   window.addEventListener('online', despertar)
   window.addEventListener('offline', despertar)
@@ -128,6 +169,9 @@ function consultar(token: string, sucursal: number | null) {
     detenido = true
     clearTimeout(reloj)
     peticion?.abort()
+    alGuardar.delete(guardado)
+    window.removeEventListener('pointerdown', tocada)
+    window.removeEventListener('keydown', tocada)
     document.removeEventListener('visibilitychange', despertar)
     window.removeEventListener('online', despertar)
     window.removeEventListener('offline', despertar)
