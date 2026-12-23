@@ -92,10 +92,11 @@ export async function marcarItem(sucursalId: number, itemId: number, listo: bool
     throw new ErrorNegocio('Esa línea fue anulada.', 404)
   }
   if (item.estado === 'ENTREGADO') throw new ErrorNegocio('Eso ya se sirvió en la mesa.')
-  await prisma.itemPedido.update({
-    where: { id: itemId },
+  const cambio = await prisma.itemPedido.updateMany({
+    where: { id: itemId, estado: { in: ['PENDIENTE', 'LISTO'] } },
     data: listo ? { estado: 'LISTO', listoEn: new Date() } : { estado: 'PENDIENTE', listoEn: null },
   })
+  if (!cambio.count) throw new ErrorNegocio('Esa línea ya no está disponible.', 409)
   const quedan = await prisma.itemPedido.count({
     where: { pedidoId: item.pedidoId, ronda: item.ronda, estacion: item.estacion, estado: 'PENDIENTE' },
   })

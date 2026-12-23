@@ -1,5 +1,6 @@
 import {
   mdiAccountGroup,
+  mdiShieldCheckOutline,
   mdiCashRegister,
   mdiChartBar,
   mdiChartPie,
@@ -44,6 +45,7 @@ export const SECCIONES: Seccion[] = [
   { ruta: 'reporte-diario', nombre: 'Reporte diario', grupo: 'Reportes', icono: mdiReceiptText, hoja: 'Arqueo · Resumen', roles: TODOS },
   { ruta: 'cajas', nombre: 'Cajas y arqueos', grupo: 'Reportes', icono: mdiCashRegister, hoja: 'Arqueo de cada turno', roles: TODOS },
   { ruta: 'ventas', nombre: 'Ventas por fecha', grupo: 'Reportes', icono: mdiChartBar, hoja: 'VentasFecha · Tendencia', roles: TODOS },
+  { ruta: 'auditoria-cobros', nombre: 'Auditoría de cobros', grupo: 'Reportes', icono: mdiShieldCheckOutline, roles: ADMIN },
   { ruta: 'preferencias', nombre: 'Preferencias', grupo: 'Reportes', icono: mdiChartPie, hoja: 'Preferencias', roles: TODOS },
   { ruta: 'acumulado', nombre: 'Acumulado del mes', grupo: 'Reportes', icono: mdiTableLarge, hoja: 'Acumulado', roles: ADMIN },
   { ruta: 'consolidado', nombre: 'Consolidado', grupo: 'Reportes', icono: mdiFileTable, hoja: 'Consolidado · Filtro_Pref', roles: ADMIN },

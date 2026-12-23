@@ -234,6 +234,17 @@ escribir('post', '/pedidos/:id/cobrar', enCaja, async (req, res) => {
   res.json(await pedidos.cobrar(sucursalDe(req), id(req.params.id), req.usuario!, pagos))
 })
 
+escribir('post', '/pedidos/:id/anular-cobro', soloAdmin, async (req, res) => {
+  const { motivo } = z.object({ motivo: texto(300) }).parse(req.body)
+  await pedidos.anularCobro(sucursalDe(req), id(req.params.id), req.usuario!, motivo)
+  res.json({ ok: true })
+})
+
+api.get('/reportes/auditoria-cobros', soloAdmin, async (req, res) => {
+  const { desde, hasta } = z.object({ desde: fecha, hasta: fecha }).parse(req.query)
+  res.json(await reportes.auditoriaCobros(desde, hasta, req.sucursalId ?? null))
+})
+
 escribir('post', '/pedidos/:id/corregir-pago', enCaja, async (req, res) => {
   const { pagos } = pagosNota.parse(req.body)
   res.json(await pedidos.corregirPago(sucursalDe(req), id(req.params.id), pagos))

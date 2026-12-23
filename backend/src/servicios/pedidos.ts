@@ -221,6 +221,11 @@ export async function enviarACocina(
     if (!mesa) throw new ErrorNegocio('Esa mesa no existe.', 404)
 
     let pedido = await tx.pedido.findFirst({ where: { mesaId, ...notaVigente }, orderBy: { id: 'desc' } })
+    if (pedido) {
+      // El cobro y la anulación pueden haberse confirmado mientras se abría esta ronda.
+      pedido = await notaTrabada(tx, sucursalId, pedido.id)
+      if (pedido.estado === 'ANULADO') throw new ErrorNegocio('Esa nota ya está anulada.', 409)
+    }
     if (pedido?.cobradoEn) {
       throw new ErrorNegocio('Esta nota ya está pagada. Espera a que se sirva para abrir otra.')
     }
@@ -315,7 +320,11 @@ export async function enviarACocina(
 
 export async function cambiarCliente(sucursalId: number, pedidoId: number, cliente: string | null) {
   await notaDe(sucursalId, pedidoId)
-  await prisma.pedido.update({ where: { id: pedidoId }, data: { cliente: cliente?.trim() || null } })
+  const cambio = await prisma.pedido.updateMany({
+    where: { id: pedidoId, sucursalId, estado: { not: 'ANULADO' } },
+    data: { cliente: cliente?.trim() || null },
+  })
+  if (!cambio.count) throw new ErrorNegocio('Esa nota ya está anulada.', 409)
   avisar({ mesas: true, cocina: true, pedidoId }, sucursalId)
   return obtenerPedido(sucursalId, pedidoId)
 }
@@ -343,8 +352,9 @@ export async function anularItem(sucursalId: number, itemId: number, usuario: Us
 
 /** El mozo lleva a la mesa lo que cocina dejó listo (o lo que se indique). */
 export async function servir(sucursalId: number, pedidoId: number, itemIds?: number[]) {
-  await notaDe(sucursalId, pedidoId)
   await transaccion(async (tx) => {
+    const pedido = await notaTrabada(tx, sucursalId, pedidoId)
+    if (pedido.estado === 'ANULADO') throw new ErrorNegocio('Esa nota ya está anulada.', 409)
     await tx.itemPedido.updateMany({
       where: itemIds?.length
         ? { pedidoId, id: { in: itemIds }, estado: { in: ['PENDIENTE', 'LISTO'] } }
@@ -496,6 +506,34 @@ export async function corregirPago(sucursalId: number, pedidoId: number, pagos: 
   return obtenerPedido(sucursalId, pedidoId)
 }
 
+/** Conserva los pagos y el importe original. El cierre toma el mismo bloqueo de caja. */
+export async function anularCobro(sucursalId: number, pedidoId: number, usuario: Usuario, motivo: string) {
+  if (usuario.rol !== 'ADMIN') throw new ErrorNegocio('Solo el administrador puede anular cobros.', 403)
+  await transaccion(async (tx) => {
+    const pedido = await notaTrabada(tx, sucursalId, pedidoId)
+    if (!pedido.cobradoEn || pedido.estado === 'ANULADO') throw new ErrorNegocio('No hay un cobro vigente para anular.', 409)
+    const cajaId = pedido.pagos[0]?.cajaId
+    if (!cajaId || pedido.pagos.some(p => p.cajaId !== cajaId)) throw new ErrorNegocio('No se pudo identificar la caja del cobro.', 409)
+    const [abierta] = await tx.$queryRaw<{ id: number }[]>`
+      SELECT id FROM "Caja" WHERE id = ${cajaId} AND "sucursalId" = ${sucursalId} AND estado = 'ABIERTA' FOR UPDATE`
+    if (!abierta) throw new ErrorNegocio('La caja que registró el cobro ya está cerrada.', 409)
+    const cobrador = pedido.cobradoPorId && await tx.usuario.findUnique({ where: { id: pedido.cobradoPorId }, select: { nombre: true } })
+    const anuladoEn = new Date()
+    await tx.itemPedido.updateMany({
+      where: { pedidoId, estado: { not: 'ANULADO' } },
+      data: { estado: 'ANULADO', anuladoEn },
+    })
+    await tx.pedido.update({
+      where: { id: pedidoId },
+      data: {
+        estado: 'ANULADO', anuladoEn, motivoAnulacion: motivo,
+        anuladoPorId: usuario.id, anuladoPorNombre: usuario.nombre, nombreCobrador: cobrador ? cobrador.nombre : null,
+      },
+    })
+  })
+  avisar({ mesas: true, cocina: true, caja: true, pedidoId }, sucursalId)
+}
+
 export async function anularPedido(sucursalId: number, pedidoId: number) {
   await transaccion(async (tx) => {
     // El cobro toma el mismo candado. No se decide con una lectura anterior.
@@ -514,7 +552,8 @@ export async function anularPedido(sucursalId: number, pedidoId: number) {
 /** Pasar la nota a otra mesa libre de la misma sucursal (los clientes se cambiaron de sitio). */
 export async function moverPedido(sucursalId: number, pedidoId: number, mesaId: number) {
   await transaccion(async (tx) => {
-    await notaDe(sucursalId, pedidoId, tx)
+    const pedido = await notaTrabada(tx, sucursalId, pedidoId)
+    if (pedido.estado === 'ANULADO') throw new ErrorNegocio('Esa nota ya está anulada.', 409)
     const destino = await tx.mesa.findFirst({ where: { id: mesaId, sucursalId, activa: true } })
     if (!destino) throw new ErrorNegocio('Esa mesa no existe.', 404)
     const ocupada = await tx.pedido.findFirst({ where: { mesaId, ...notaVigente } })

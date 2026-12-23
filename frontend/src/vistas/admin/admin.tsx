@@ -1,3 +1,4 @@
+import { AuditoriaCobros } from './auditoria-cobros'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
@@ -37,6 +38,7 @@ const PAGINAS: Record<string, ReactNode> = {
   'reporte-diario': <ReporteDiario />,
   cajas: <Cajas />,
   ventas: <Ventas />,
+  'auditoria-cobros': <AuditoriaCobros />,
   preferencias: <Preferencias />,
   acumulado: <AcumuladoMes />,
   consolidado: <Consolidado />,

@@ -82,6 +82,7 @@ export interface ReporteDia {
   pedidos: PedidoArqueo[]
 }
 export interface ReporteRango {
+  porHora: ReporteDia['porHora']
   desde: string
   hasta: string
   totales: Totales

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { mdiCashEdit, mdiCheckAll, mdiDotsVertical, mdiPrinter } from '@mdi/js'
+import { useSesion } from '../../lib/sesion'
+import { mdiCancel, mdiCashEdit, mdiCheckAll, mdiDotsVertical, mdiPrinter } from '@mdi/js'
 import type { ArqueoCaja, CobroCaja, Pedido } from '@wasi/shared'
 import { codigoMesa, nombreMesa } from '@wasi/shared'
 import { idAlAzar } from '../../lib/azar'
@@ -24,6 +25,8 @@ import { Imprimible } from './cobrar'
 export function Cobrados({ caja }: { caja: ArqueoCaja }) {
   const ajustes = useAjustes()
   const { datos: cobros, recargar } = useRecurso<CobroCaja[]>(`/caja/${caja.id}/cobros`, (c) => !!c.caja)
+  const admin = useSesion()?.usuario.rol === 'ADMIN'
+  const [anulando, setAnulando] = useState<CobroCaja | null>(null)
   const [corrigiendo, setCorrigiendo] = useState<CobroCaja | null>(null)
   const [imprimiendo, setImprimiendo] = useState<Pedido | null>(null)
   const nombre = (clave: string) => ajustes.medios.find((m) => m.clave === clave)?.nombre ?? clave
@@ -99,6 +102,7 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
                   acciones={[
                     { etiqueta: 'Reimprimir comprobante', icono: mdiPrinter, alElegir: () => void imprimir(c) },
                     { etiqueta: 'Corregir tipo de pago', icono: mdiCashEdit, alElegir: () => setCorrigiendo(c) },
+                    ...(admin ? [{ etiqueta: 'Anular pedido cobrado', icono: mdiCancel, peligro: true, alElegir: () => setAnulando(c) }] : []),
                   ]}
                 />
               </li>
@@ -107,6 +111,7 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
         )}
       </section>
 
+      {admin && anulando && <AnularCobro cobro={anulando} cerrar={() => setAnulando(null)} recargar={recargar} />}
       <CorregirPago
         cobro={corrigiendo}
         alCerrar={() => setCorrigiendo(null)}
@@ -170,6 +175,43 @@ function CorregirPago({ cobro, alCerrar, alListo }: { cobro: CobroCaja | null; a
       <div className="border-x border-t border-reja">
         <PieNota total={cobro?.total ?? 0} filas={filas} setFilas={setFilas} medios={ajustes.medios} pagos={[]} pagado={false} compacto />
       </div>
+    </Dialogo>
+  )
+}
+
+function AnularCobro({ cobro, cerrar, recargar }: { cobro: CobroCaja; cerrar: () => void; recargar: () => void }) {
+  const [motivo, setMotivo] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const { medios } = useAjustes()
+  const confirmar = async () => {
+    if (!motivo.trim() || ocupado) return
+    setOcupado(true)
+    try {
+      await api(`/pedidos/${cobro.pedidoId}/anular-cobro`, { cuerpo: { motivo: motivo.trim() } })
+      avisar('Anulación registrada en Auditoría de cobros', 'ok')
+      cerrar()
+      recargar()
+    } catch (e) {
+      avisar((e as Error).message, 'error')
+      setOcupado(false)
+    }
+  }
+  return (
+    <Dialogo abierto peligro titulo="Anular pedido cobrado" alCerrar={() => !ocupado && cerrar()} botones={
+      <>
+        <Boton disabled={ocupado} onClick={cerrar}>Cancelar</Boton>
+        <Boton variante="peligro" cargando={ocupado} disabled={!motivo.trim()} onClick={confirmar}>Confirmar anulación</Boton>
+      </>
+    }>
+      <div className="mb-3 border border-reja bg-gris-100 p-3">
+        <b className="float-right tabular-nums">S/ {soles(cobro.total)}</b>
+        <b>Nota N° {cobro.numero} · {nombreMesa(cobro.mesa)}</b>
+        <p className="text-sm">{hora(cobro.cobradoEn)} · {cobro.cobradoPor} · {cobro.pagos.map(g => medios.find(m => m.clave === g.metodo)?.nombre ?? g.metodo).join(' + ')}</p>
+      </div>
+      <p className="text-sm">Se descontará el importe de caja y ventas. La anulación quedará en auditoría con tu nombre y no se puede deshacer. Si corresponde devolver dinero, hazlo por separado.</p>
+      <label className="mt-4 block text-sm font-medium">Motivo de la anulación (obligatorio)
+        <textarea className="mt-1 block w-full border border-reja-2 p-2 font-normal" rows={3} maxLength={300} required value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ej. Se registró el mismo pedido dos veces" />
+      </label>
     </Dialogo>
   )
 }

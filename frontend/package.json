@@ -18,7 +18,7 @@
     "motion": "^12.23.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router": "7.18.4",
+    "react-router": "7.18.8",
     "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
@@ -28,6 +28,6 @@
     "@vitejs/plugin-react": "5.2.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
-    "vite": "7.3.7"
+    "vite": "7.3.8"
   }
 }

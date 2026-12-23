@@ -13,8 +13,8 @@ export const PALETA = ['#4285f4', '#ea4335', '#fbbc04', '#34a853', '#ff6d01', '#
 const MES_CORTO = new Intl.DateTimeFormat('es-PE', { month: 'short', timeZone: 'UTC' })
 
 /** Para rangos largos, agrupa los días en meses sin volver a consultar el reporte. */
-export function tendenciaVentas(ventas: { fecha: string; ventas: number }[], desde: string, hasta: string) {
-  const porMes = hasta > sumarDias(desde, 61)
+export function tendenciaVentas(ventas: { fecha: string; ventas: number }[], desde: string, hasta: string, anual = false) {
+  const porMes = anual || hasta > sumarDias(desde, 61)
   const clave = (fecha: string) => porMes ? fecha.slice(0, 7) : fecha
   const cantidades = new Map<string, number>()
   for (const v of ventas) cantidades.set(clave(v.fecha), (cantidades.get(clave(v.fecha)) ?? 0) + v.ventas)
@@ -163,6 +163,7 @@ export function Barras({
   color = PALETA[0],
   vacio = 'Sin ventas en este periodo',
   linea = false,
+  mostrarValores = false,
 }: {
   datos: { etiqueta: string; valor: number; detalle?: string; resaltar?: boolean }[]
   formato: (v: number) => string
@@ -171,6 +172,7 @@ export function Barras({
   color?: string
   vacio?: string
   linea?: boolean
+  mostrarValores?: boolean
 }) {
   const [ref, ancho] = useAncho<HTMLDivElement>()
   const [activa, setActiva] = useState<number | null>(null)
@@ -179,7 +181,7 @@ export function Barras({
   const tope = ejes[ejes.length - 1] || 1
   const izq = 52
   const abajo = 26
-  const arriba = 12
+  const arriba = mostrarValores ? 24 : 12
   const util = Math.max(0, ancho - izq - 8)
   const paso = datos.length ? util / datos.length : 0
   const w = Math.max(2, Math.min(42, paso * 0.68))
@@ -222,6 +224,11 @@ export function Barras({
                     opacity={activa === null || activa === i ? 1 : 0.55}
                     />
                   )}
+                  {mostrarValores && !linea && d.valor > 0 && paso >= formato(d.valor).length * 7 + 6 && (
+                    <text x={centro(i)} y={y(d.valor) - 7} textAnchor="middle" className="fill-tinta text-[12px] font-medium tabular-nums">
+                      {formato(d.valor)}
+                    </text>
+                  )}
                   {i % cada === 0 && (
                     <text x={x + w / 2} y={alto - 8} textAnchor="middle" className="fill-tinta-2 text-[11px] tabular-nums">
                       {d.etiqueta}
@@ -236,7 +243,7 @@ export function Barras({
       {activa !== null && datos[activa] && (
         <div
           className="sombra-menu pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full border border-reja-2 bg-hoja px-2.5 py-1.5 text-[12.5px] whitespace-nowrap"
-          style={{ left: izq + paso * activa + paso / 2, top: y(datos[activa].valor) - 6 }}
+          style={{ left: Math.max(68, Math.min(ancho - 68, centro(activa))), top: y(datos[activa].valor) - 6 }}
         >
           <b className="block font-medium text-tinta">{datos[activa].detalle ?? datos[activa].etiqueta}</b>
           <span className="text-tinta-2 tabular-nums">{formato(datos[activa].valor)}</span>
@@ -292,7 +299,7 @@ export function Delta({ actual, anterior }: { actual: number; anterior: number }
   const sube = d >= 0
   return (
     <span className={`text-[12.5px] font-medium tabular-nums ${sube ? 'text-[#c9f2cf]' : 'text-[#ffd0c8]'}`}>
-      {sube ? '▲' : '▼'} {Math.abs(d).toLocaleString('es-PE', { maximumFractionDigits: 1 })}% vs. periodo anterior
+      {sube ? '▲' : '▼'} {Math.abs(d).toLocaleString('es-PE', { maximumFractionDigits: 1 })}% vs. anterior
     </span>
   )
 }

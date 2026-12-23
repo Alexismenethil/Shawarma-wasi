@@ -1,7 +1,7 @@
 import { before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ArqueoCaja, Carta, CobroCaja, EstadoCaja, Pedido } from '@wasi/shared'
-import { type Cliente, conApi, enCarta, ingresar, linea, mesa } from './ayuda.js'
+import { type Cliente, conApi, enCarta, entrar, ingresar, linea, mesa } from './ayuda.js'
 
 const api = conApi()
 
@@ -183,5 +183,45 @@ describe('caja', () => {
     )
     // Caja no ve el panel.
     assert.equal((await caja.get(`/reportes/cajas?desde=${hoy()}&hasta=${hoy()}`)).estado, 403)
+  })
+
+  it('solo ADMIN anula una vez en caja abierta y queda el cobro en auditoría', async () => {
+    const ruta = '/reportes/auditoria-cobros?desde=' + hoy() + '&hasta=' + hoy()
+    const motivo = 'Pedido duplicado'
+    assert.equal((await admin.post(`/pedidos/${a.id}/anular-cobro`, { motivo })).estado, 409)
+    await admin.post('/admin/equipo', { nombre: 'Supervisión', rol: 'ENCARGADO', sucursalId: 1, usuario: 'supervision', clave: 'clave-de-supervision' })
+    const encargado = await entrar(api.url, 'supervision', 'clave-de-supervision')
+    await caja.post('/caja/abrir', { montoInicial: 2000 })
+    const p = await nota('M16')
+    const accion = `/pedidos/${p.id}/anular-cobro`
+    const antes = (await admin.get('/reportes/dia')).datos.totales
+    assert.equal((await admin.post(accion, { motivo })).estado, 409)
+    assert.equal((await caja.post(`/pedidos/${p.id}/cobrar`, { pagos: [{ metodo: 'EFECTIVO', monto: 500 }, { metodo: 'YAPE', monto: p.total - 500 }] })).estado, 200)
+    for (const persona of [mozo, caja, encargado]) {
+      assert.equal((await persona.post(accion, { motivo })).estado, 403)
+      assert.equal((await persona.get(ruta)).estado, 403)
+    }
+    assert.equal((await admin.en(2).post(accion, { motivo })).estado, 404)
+    assert.equal((await admin.post(accion, { motivo: '  ' })).estado, 400)
+    assert.equal((await estado()).abierta!.esperado, 2500)
+    const resultados = await Promise.all([admin.post(accion, { motivo }), admin.post(accion, { motivo })])
+    assert.deepEqual(resultados.map(r => r.estado).sort(), [200, 409])
+    assert.equal((await mozo.post(`/pedidos/${p.id}/servir`)).estado, 409)
+    assert.equal((await mozo.post(`/pedidos/${p.id}/mover`, { mesaId: p.mesa.id })).estado, 409)
+    assert.equal((await mozo.patch(`/pedidos/${p.id}`, { cliente: 'Otro' })).estado, 409)
+    const abierta = (await estado()).abierta!
+    assert.equal(abierta.esperado, 2000)
+    assert.equal(abierta.ventas, 0)
+    assert.equal(abierta.notas, 0)
+    assert.deepEqual((await caja.get(`/caja/${abierta.id}/cobros`)).datos, [])
+    assert.deepEqual((await admin.get('/reportes/dia')).datos.totales, antes)
+    const filas = (await admin.get(ruta)).datos
+    assert.equal(filas.length, 1)
+    assert.equal(filas[0].motivoAnulacion, motivo)
+    assert.ok(filas[0].anuladoPorId)
+    assert.equal(filas[0].total, p.total)
+    assert.equal(filas[0].pagos.length, 2)
+    assert.deepEqual((await admin.en(2).get(ruta)).datos, [])
+    await caja.post('/caja/cerrar', { contado: 2000 })
   })
 })

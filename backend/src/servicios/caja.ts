@@ -31,10 +31,10 @@ type Tx = Prisma.TransactionClient
 async function sumas(cajaIds: number[], tx: Tx = prisma) {
   if (!cajaIds.length) return { pagos: [], movimientos: [], notas: [] }
   const [pagos, movimientos, notas] = await Promise.all([
-    tx.pago.groupBy({ by: ['cajaId', 'metodo'], where: { cajaId: { in: cajaIds } }, _sum: { monto: true, recibido: true }, _count: true }),
+    tx.pago.groupBy({ by: ['cajaId', 'metodo'], where: { cajaId: { in: cajaIds }, pedido: { estado: { not: 'ANULADO' } } }, _sum: { monto: true, recibido: true }, _count: true }),
     tx.movimientoCaja.groupBy({ by: ['cajaId', 'tipo'], where: { cajaId: { in: cajaIds } }, _sum: { monto: true } }),
     tx.$queryRaw<{ cajaId: number; notas: number }[]>`
-      SELECT "cajaId", COUNT(DISTINCT "pedidoId")::int AS notas FROM "Pago" WHERE "cajaId" IN (${Prisma.join(cajaIds)}) GROUP BY 1`,
+      SELECT "cajaId", COUNT(DISTINCT "pedidoId")::int AS notas FROM "Pago" g JOIN "Pedido" p ON p.id = g."pedidoId" WHERE p.estado <> 'ANULADO' AND "cajaId" IN (${Prisma.join(cajaIds)}) GROUP BY 1`,
   ])
   return { pagos, movimientos, notas }
 }
@@ -262,7 +262,7 @@ export async function cobrosDeCaja(sucursalId: number | null, cajaId: number): P
   const caja = await prisma.caja.findFirst({ where: { id: cajaId, ...(sucursalId && { sucursalId }) } })
   if (!caja) throw new ErrorNegocio('Esa caja no existe.', 404)
   const pedidos = await prisma.pedido.findMany({
-    where: { pagos: { some: { cajaId } } },
+    where: { estado: { not: 'ANULADO' }, pagos: { some: { cajaId } } },
     include: {
       mesa: true,
       mozo: { select: { nombre: true } },

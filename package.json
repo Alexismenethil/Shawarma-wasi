@@ -36,5 +36,13 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.1"
+    },
+    "prisma": {
+      "mysql2": "^3.24.7"
+    }
   }
 }

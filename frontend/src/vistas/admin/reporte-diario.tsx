@@ -1,3 +1,4 @@
+import { Tendencia } from './tendencia'
 import { Fragment } from 'react'
 import { useSearchParams } from 'react-router'
 import { mdiDownload } from '@mdi/js'
@@ -23,7 +24,8 @@ export function ReporteDiario() {
   const { medios } = useAjustes()
   const { id: vista, sucursales } = useSucursal()
   const todas = !vista && sucursales.length > 1
-  const { datos: d } = useRecurso<ReporteDia>(`/reportes/dia?fecha=${fecha}`, (c) => !!c.mesas || !!c.caja)
+  const { datos, error, cargando } = useRecurso<ReporteDia>(`/reportes/dia?fecha=${fecha}`, (c) => !!c.mesas || !!c.caja)
+  const d = cargando || error ? null : datos
   const nombre = (clave: string) => medios.find((m) => m.clave === clave)?.nombre ?? clave
   const pedidos = [...(d?.pedidos ?? [])].reverse()
 
@@ -60,7 +62,7 @@ export function ReporteDiario() {
   return (
     <Pagina
       titulo="Reporte diario"
-      detalle={`${fechaLarga(fecha)} · ${d ? `${d.totales.pedidos} notas cobradas · ${d.totales.unidades} platos` : 'cargando…'}`}
+      detalle={`${fechaLarga(fecha)} · ${d ? `${d.totales.pedidos} notas cobradas · ${d.totales.unidades} platos` : error ?? 'cargando…'}`}
       acciones={
         <>
           <CampoFecha etiqueta="Día" valor={fecha} max={hoy} alCambiar={(f) => setParams(f === hoy ? {} : { fecha: f }, { replace: true })} />
@@ -70,6 +72,7 @@ export function ReporteDiario() {
         </>
       }
     >
+      {d && <Tendencia reporte={d} periodo="dia" />}
       {!!d?.observacionesVentas?.length && (
         <Panel titulo="Observaciones sobre las ventas" estilo="excel" color="#b45f06" className="mb-4">
           <ObservacionesVentas observaciones={d.observacionesVentas} />

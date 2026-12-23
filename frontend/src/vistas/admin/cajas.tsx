@@ -13,7 +13,8 @@ import { HojaArqueo, TicketCierre } from '../caja/arqueo'
 import { Imprimible } from '../caja/cobrar'
 import { Kpi, Pagina, Panel, Tabla, descargarCsv, enSoles, solesCortos } from './piezas'
 import { FiltroRango, useRango } from './rango'
-import { Barras, tendenciaVentas } from './graficos'
+import { GraficoVentas } from './tendencia'
+import { tendenciaVentas } from './graficos'
 
 interface TurnoCaja {
   id: number
@@ -56,7 +57,7 @@ export function Cajas() {
   const abiertas = datos?.filter((c) => c.estado === 'ABIERTA').length ?? 0
   const tendencia = datos && !cargando && tendenciaVentas(
     datos.map((c) => ({ fecha: diaLima(c.abiertaEn), ventas: c.ventas })),
-    rango.desde, rango.hasta,
+    rango.desde, rango.hasta, rango.periodo === 'anio',
   )
 
   const abrir = (id: number | null) =>
@@ -109,9 +110,10 @@ export function Cajas() {
         <Kpi color="magenta" icono={mdiScaleBalance} titulo="Sobró en total" valor={datos ? enSoles(sobrante) : '…'} detalle={`${cerradas.filter((c) => c.diferencia === 0).length} de ${cerradas.length} cierres cuadraron`} />
       </div>
 
-      <Panel titulo={tendencia && tendencia.porMes ? 'Tendencia de ventas por mes' : 'Tendencia de ventas por día'} className="mt-4">
-        <Barras datos={tendencia ? tendencia.datos : []} formato={enSoles} formatoEje={solesCortos} linea vacio={cargando ? 'Cargando ventas…' : undefined} />
-      </Panel>
+      {datos && tendencia && (
+        <GraficoVentas datos={tendencia.datos} unidad={tendencia.porMes ? 'mes' : 'día'} porCaja
+          ventas={datos.reduce((s, c) => s + c.ventas, 0)} pedidos={datos.reduce((s, c) => s + c.notas, 0)} />
+      )}
 
       <Panel titulo="Turnos de caja" estilo="excel" color="#1c4587" relleno={false} className="mt-4">
         <Tabla

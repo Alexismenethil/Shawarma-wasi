@@ -1,3 +1,4 @@
+import { numerosDelDia } from './pedidos.js'
 import { Prisma } from '@prisma/client'
 import type { Estacion } from '@wasi/shared'
 import { ESTACIONES, codigoMesa } from '@wasi/shared'
@@ -20,6 +21,33 @@ import { leerSucursales } from './sucursales.js'
  * reporte del mes no recorre la tabla entera. Las consultas de un mismo
  * reporte salen en paralelo.
  */
+
+export async function auditoriaCobros(inicio: string, fin: string, sucursal: Sucursal) {
+  const { desde, hasta } = validarRango(inicio, fin)
+  const filas = await prisma.pedido.findMany({
+    where: {
+      anuladoEn: rangoLima(desde, hasta), estado: 'ANULADO', cobradoEn: { not: null },
+      ...(sucursal ? { sucursalId: sucursal } : {}),
+    },
+    orderBy: [{ anuladoEn: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true, anuladoEn: true, cobradoEn: true, anuladoPorId: true, anuladoPorNombre: true,
+      nombreCobrador: true, cobradoPorId: true, motivoAnulacion: true, total: true,
+      sucursal: { select: { nombre: true } }, mesa: { select: { tipo: true, numero: true } },
+      pagos: { select: { cajaId: true, metodo: true, monto: true }, orderBy: { id: 'asc' } },
+    },
+  })
+  const numeros = await numerosDelDia(filas.map(f => f.id))
+  return filas.map(f => ({ ...f, numero: numeros.get(f.id), sucursal: f.sucursal.nombre, mesa: codigoMesa(f.mesa) }))
+}
+
+function ventasPorHora(fecha: string, sucursal: Sucursal) {
+  return prisma.$queryRaw<{ hora: number; ventas: number; pedidos: number }[]>`
+      SELECT EXTRACT(HOUR FROM p."cobradoEn" AT TIME ZONE ${ZONA})::int AS hora,
+             SUM(p.total)::int AS ventas, COUNT(*)::int AS pedidos
+      FROM "Pedido" p WHERE ${cobradosEntre(fecha, fecha, sucursal)}
+      GROUP BY 1 ORDER BY 1`
+}
 
 export { hoyEnLima }
 
@@ -155,11 +183,7 @@ export async function reporteDia(fechaPedida: string | undefined, sucursal: Sucu
   const deSucursal = sucursal ? { sucursalId: sucursal } : {}
 
   const [porHora, pedidos, enCurso, tot, metodos, estaciones, vendidos, sucursales, ahora, observaciones] = await Promise.all([
-    prisma.$queryRaw<{ hora: number; ventas: number; pedidos: number }[]>`
-      SELECT EXTRACT(HOUR FROM p."cobradoEn" AT TIME ZONE ${ZONA})::int AS hora,
-             SUM(p.total)::int AS ventas, COUNT(*)::int AS pedidos
-      FROM "Pedido" p WHERE ${cobradosEntre(fecha, fecha, sucursal)}
-      GROUP BY 1 ORDER BY 1`,
+    ventasPorHora(fecha, sucursal),
     prisma.pedido.findMany({
       where: { cobradoEn: rango, estado: { not: 'ANULADO' }, ...deSucursal },
       include: {
@@ -246,7 +270,8 @@ export async function reporteRango(desdeP: string, hastaP: string, sucursal: Suc
   const antesHasta = sumarDias(desde, -1)
   const antesDesde = sumarDias(desde, -largo)
 
-  const [dias, familias, anterior, metodos, estaciones, vendidos, sucursales, observaciones] = await Promise.all([
+  const [porHora, dias, familias, anterior, metodos, estaciones, vendidos, sucursales, observaciones] = await Promise.all([
+    desde === hasta ? ventasPorHora(desde, sucursal) : [],
     prisma.$queryRaw<{ fecha: string; ventas: number; pedidos: number }[]>`
       SELECT to_char((p."cobradoEn" AT TIME ZONE ${ZONA})::date, 'YYYY-MM-DD') AS fecha,
              SUM(p.total)::int AS ventas, COUNT(*)::int AS pedidos
@@ -282,6 +307,7 @@ export async function reporteRango(desdeP: string, hastaP: string, sucursal: Suc
       ticketPromedio: pedidos ? Math.round(ventas / pedidos) : 0,
     },
     anterior: { desde: antesDesde, hasta: antesHasta, ...anterior },
+    porHora,
     serie: serie.map((dia) => ({ ...dia, observacionesVentas: observaciones.get(dia.fecha) ?? [] })),
     metodos,
     estaciones,

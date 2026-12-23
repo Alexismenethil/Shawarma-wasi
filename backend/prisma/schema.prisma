@@ -127,6 +127,7 @@ model Sucursal {
 /// y el administrador, con usuario y contraseña. El administrador no tiene
 /// sucursal: ve todas.
 model Usuario {
+  anulaciones Pedido[] @relation("Anulador")
   id              Int              @id @default(autoincrement())
   nombre          String
   rol             Rol
@@ -310,6 +311,14 @@ model Pedido {
   items          ItemPedido[]
   pagos          Pago[]
 
+  /// Los nombres quedan como estaban al anular, aunque se edite el equipo.
+  anuladoPorId     Int?
+  anuladoPor       Usuario? @relation("Anulador", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  anuladoPorNombre String?
+  nombreCobrador   String?
+  motivoAnulacion  String?
+
+  @@index([anuladoEn])
   @@index([mesaId, estado])
   @@index([estado, cobradoEn])
   /// Los reportes filtran por el momento del cobro (rangos de fecha de Lima)…
