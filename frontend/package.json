@@ -15,6 +15,7 @@
     "@wasi/shared": "*",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
+    "html-to-image": "1.11.13",
     "motion": "^12.23.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

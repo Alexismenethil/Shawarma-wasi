@@ -1,3 +1,4 @@
+import { imprimirTicket } from '../../lib/impresion'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { mdiCashLock, mdiCheckAll, mdiPencilPlus, mdiPrinter, mdiReceiptText, mdiScaleBalance, mdiSwapVertical } from '@mdi/js'
@@ -125,7 +126,7 @@ function ArqueoYCierre({
             Abrió {caja.abiertaPor} · {diaLima(caja.abiertaEn) === hoyLima() ? hora(caja.abiertaEn) : fechaHora(caja.abiertaEn)}
           </p>
         </div>
-        <Boton icono={mdiPrinter} onClick={() => window.print()} className="h-12 flex-1 text-[15px] sm:h-10 sm:flex-none sm:text-[14px]">
+        <Boton icono={mdiPrinter} onClick={() => imprimirTicket()} className="h-12 flex-1 text-[15px] sm:h-10 sm:flex-none sm:text-[14px]">
           Imprimir arqueo
         </Boton>
         {!cerrando && (

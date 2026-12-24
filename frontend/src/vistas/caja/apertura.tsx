@@ -1,3 +1,4 @@
+import { imprimirTicket } from '../../lib/impresion'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { mdiCashLockOpen, mdiCheckCircle, mdiChevronDown, mdiHistory, mdiLockOpenVariant, mdiPrinter } from '@mdi/js'
@@ -172,7 +173,7 @@ export function Apertura({ estado, alCambiar }: { estado: EstadoCaja; alCambiar:
               <Boton onClick={() => setVerArqueo(!verArqueo)} className="h-12 text-[15px] sm:h-10 sm:text-[14px]">
                 {verArqueo ? 'Ocultar arqueo' : 'Ver arqueo'}
               </Boton>
-              <Boton icono={mdiPrinter} onClick={() => window.print()} className="h-12 text-[15px] sm:h-10 sm:text-[14px]">
+              <Boton icono={mdiPrinter} onClick={() => imprimirTicket()} className="h-12 text-[15px] sm:h-10 sm:text-[14px]">
                 Imprimir cierre
               </Boton>
               {estado.puedeReabrir && (

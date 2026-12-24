@@ -1,3 +1,4 @@
+import { imprimirTicket } from '../../lib/impresion'
 import { useSearchParams } from 'react-router'
 import { mdiAlertCircle, mdiCash, mdiCashLock, mdiCashRegister, mdiCheckCircle, mdiDownload, mdiPrinter, mdiScaleBalance } from '@mdi/js'
 import type { ArqueoCaja, CobroCaja } from '@wasi/shared'
@@ -199,7 +200,7 @@ function DetalleCaja({ id, alCerrar }: { id: number; alCerrar: () => void }) {
       ancho="max-w-[1180px]"
       botones={
         <>
-          <Boton icono={mdiPrinter} onClick={() => window.print()} disabled={!datos}>
+          <Boton icono={mdiPrinter} onClick={() => imprimirTicket()} disabled={!datos}>
             Imprimir arqueo
           </Boton>
           <Boton variante="oscuro" onClick={alCerrar} className="min-w-28">

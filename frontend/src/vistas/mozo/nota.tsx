@@ -24,7 +24,7 @@ import { useAjustes, nombreCocina } from '../../lib/ajustes'
 import { guardarClienteBorrador, indiceCarta, leerClienteBorrador, precioLinea, useBorrador, type LineaBorrador } from '../../lib/borrador'
 import { hora, soles, useAhora } from '../../lib/formato'
 import { sonarOk } from '../../lib/sonido'
-import { useImprimirAlCobrar } from '../../lib/impresion'
+import { imprimirTicket, useImprimirAlCobrar } from '../../lib/impresion'
 import { huella } from '../../lib/azar'
 import { avisar } from '../../componentes/avisos'
 import { confirmar } from '../../componentes/dialogo'
@@ -259,7 +259,7 @@ function HojaNota({ id }: { id: number }) {
     ...(lineasLlevar.some((v) => !v) ? [{ etiqueta: 'Cambiar a para llevar', icono: mdiShopping, alElegir: () => cambiarLlevar(true), deshabilitada: pagado || guardando }] : []),
     ...(lineasLlevar.some((v) => v) ? [{ etiqueta: 'Cambiar a mesa', icono: mdiTableFurniture, alElegir: () => cambiarLlevar(false), deshabilitada: pagado || guardando }] : []),
     ...(cobra ? [] : [{ etiqueta: 'Pedir la cuenta a caja', icono: mdiReceiptText, alElegir: pedirCuenta, deshabilitada: !pedido || pagado || !!pedido.cuentaPedidaEn || pedido.total <= 0 }]),
-    { etiqueta: 'Imprimir nota', icono: mdiPrinter, alElegir: () => window.print(), deshabilitada: !pedido },
+    { etiqueta: 'Imprimir nota', icono: mdiPrinter, alElegir: () => imprimirTicket(), deshabilitada: !pedido },
     { etiqueta: 'Mover a otra mesa', icono: mdiSwapHorizontal, alElegir: () => setMoviendo(true), deshabilitada: !pedido },
     { etiqueta: 'Anular toda la nota', icono: mdiCancel, peligro: true, alElegir: () => void anularNota(), deshabilitada: !pedido || pagado },
   ]

@@ -49,4 +49,28 @@ test('en el celular, caja abre la nota a pantalla completa y la cobra con Yape',
   await page.getByRole('dialog', { name: 'Cobrar Llevar 7' }).getByRole('button', { name: 'Cobrar S/ 6.00' }).click()
   await expect(page.getByText('Cobrado', { exact: true })).toBeVisible()
   await expect(page.getByText('PAGADO').first()).toBeVisible()
+
+  // La tablet entrega el comprobante completo como imagen térmica a RawBT.
+  const impresion = page.getByRole('dialog', { name: 'Imprimir ticket en Android' })
+  const directo = impresion.getByRole('link', { name: 'Imprimir con RawBT' })
+  await expect(directo).toBeVisible()
+  const enlace = (await directo.getAttribute('href'))!
+  expect(enlace).toMatch(/#Intent;scheme=rawbt;package=ru\.a402d\.rawbtprinter;end;$/)
+  const datos = Buffer.from(enlace.slice('intent:base64,'.length, enlace.indexOf('#Intent')), 'base64')
+  expect([...datos.subarray(0, 11)]).toEqual([27, 64, 27, 97, 1, 29, 118, 48, 0, 64, 0])
+  let destino = 5
+  let alto = 0
+  while (datos[destino + 1] === 118) {
+    const filas = datos.readUInt16LE(destino + 6)
+    alto += filas
+    destino += 8 + filas * 64
+  }
+  const vista = impresion.getByRole('img', { name: 'Vista previa del ticket' })
+  await expect.poll(() => vista.evaluate((img: HTMLImageElement) => img.naturalHeight)).toBe(alto)
+  expect(await vista.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512)
+  expect([...datos.subarray(destino)]).toEqual([29, 86, 66, 0])
+  await impresion.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await page.getByRole('link', { name: 'Arqueo', exact: true }).click()
+  await page.getByRole('button', { name: 'Imprimir arqueo' }).click()
+  await expect(impresion.getByRole('link', { name: 'Imprimir con RawBT' })).toBeVisible()
 })

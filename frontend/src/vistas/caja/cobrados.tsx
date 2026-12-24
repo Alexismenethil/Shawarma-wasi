@@ -1,3 +1,4 @@
+import { imprimirTicket } from '../../lib/impresion'
 import { useState } from 'react'
 import { useSesion } from '../../lib/sesion'
 import { mdiCancel, mdiCashEdit, mdiCheckAll, mdiDotsVertical, mdiPrinter } from '@mdi/js'
@@ -34,7 +35,7 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
     try {
       setImprimiendo(await api<Pedido>(`/pedidos/${c.pedidoId}`))
       // Se espera a que el comprobante se pinte antes de abrir la impresión.
-      requestAnimationFrame(() => requestAnimationFrame(() => window.print()))
+      requestAnimationFrame(() => requestAnimationFrame(() => imprimirTicket()))
     } catch (e) {
       avisar((e as Error).message, 'error')
     }

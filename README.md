@@ -123,8 +123,11 @@ Para que el comprobante salga **directo, sin el cuadro de impresión**, en la PC
 3. Abre la caja siempre desde ese acceso directo (cierra antes las otras ventanas de
    Chrome: la opción vale para la ventana que arranca).
 
-En tablets Android, la impresión pasa por el cuadro del sistema; con una ticketera
-Bluetooth se usa una app de impresión como RawBT.
+En tablets Android, al imprimir se abre la vista del ticket. Para una ticketera
+ESC/POS de 80 mm, configura la impresora en RawBT y elige **Imprimir con RawBT**
+para enviar el comprobante o arqueo con su largo real. **Impresión de Android**
+abre el cuadro del sistema y **Guardar imagen** permite abrir el ticket en la app
+de la impresora si admite imágenes.
 ## Sucursales
 
 Una sola base para todas: mesas, notas, cajas y personal llevan su sucursal y cada

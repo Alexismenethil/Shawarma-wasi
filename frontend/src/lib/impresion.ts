@@ -10,6 +10,18 @@ import { useEffect, useState } from 'react'
 const LLAVE = 'wasi.imprimirAlCobrar'
 const oyentes = new Set<(si: boolean) => void>()
 
+export const IMPRIMIR_EN_ANDROID = 'wasi:imprimir-en-android'
+
+export function esAndroid() {
+  const agente = navigator as Navigator & { userAgentData?: { platform?: string } }
+  return agente.userAgentData?.platform === 'Android' || /Android/i.test(agente.userAgent)
+}
+
+export function imprimirTicket() {
+  // La ventana de Android espera un toque para enviar el ticket a la aplicación de la impresora.
+  if (!esAndroid() || window.dispatchEvent(new Event(IMPRIMIR_EN_ANDROID, { cancelable: true }))) window.print()
+}
+
 export function imprimeAlCobrar() {
   try {
     return localStorage.getItem(LLAVE) !== 'no'
@@ -46,7 +58,7 @@ export function useImprimirAlCobrar(pagadoEn: string | null | undefined) {
     // Se apaga el pedido dentro del mismo cuadro: apagarlo antes cancelaría la impresión.
     const cuadro = requestAnimationFrame(() => {
       setPendiente(false)
-      window.print()
+      imprimirTicket()
     })
     return () => cancelAnimationFrame(cuadro)
   }, [pendiente, pagadoEn])

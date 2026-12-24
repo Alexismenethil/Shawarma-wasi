@@ -6,7 +6,7 @@ import { codigoMesa, nombreMesa } from '@wasi/shared'
 import { api } from '../../lib/api'
 import { useAjustes } from '../../lib/ajustes'
 import { useRecurso } from '../../lib/recurso'
-import { useImprimirAlCobrar } from '../../lib/impresion'
+import { imprimirTicket, useImprimirAlCobrar } from '../../lib/impresion'
 import { huella } from '../../lib/azar'
 import { diaLima, fechaHora, hora, hoyLima, minutosDesde, soles, useAhora } from '../../lib/formato'
 import { sonarOk } from '../../lib/sonido'
@@ -306,7 +306,7 @@ function CobroNota({ pedidoId, alVolver, siguiente, alSiguiente }: { pedidoId: n
           </span>
           Imprimir al cobrar
         </button>
-        <Boton icono={mdiPrinter} onClick={() => window.print()} className="h-12 text-[15px] lg:h-11 lg:text-[14px]">
+        <Boton icono={mdiPrinter} onClick={() => imprimirTicket()} className="h-12 text-[15px] lg:h-11 lg:text-[14px]">
           {pagado ? 'Imprimir comprobante' : 'Imprimir cuenta'}
         </Boton>
         <span className="hidden lg:contents">{principal('h-11 min-w-44 text-[15px]')}</span>

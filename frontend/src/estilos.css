@@ -451,6 +451,21 @@ input[type='number'] {
   visibility: hidden;
 }
 
+.ticket-termico.capturar-ticket {
+  display: flow-root;
+  position: fixed;
+  top: 0;
+  left: -9999px;
+  padding: 2mm 1mm 1mm;
+  font-family: Arial, sans-serif;
+  pointer-events: none;
+}
+
+.ticket-termico.ticket-android {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 @media print {
   @page {
     margin: 2mm;
@@ -468,5 +483,8 @@ input[type='number'] {
     display: flow-root;
     margin-inline: auto;
     max-width: 100%;
+  }
+  .ticket-termico.capturar-ticket {
+    display: none;
   }
 }
