@@ -15,7 +15,6 @@ import { Dialogo } from '../../componentes/dialogo'
 import { Icono, iconoMedio } from '../../componentes/icono'
 import { PieNota, cuadrarPago, type FilaPago } from '../mozo/pago'
 import { Ticket } from '../mozo/ticket'
-import { Imprimible } from './cobrar'
 
 /**
  * La hoja «Cobrados»: lo que cobró este turno, la última nota primero. Desde
@@ -121,9 +120,7 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
         }}
       />
       {imprimiendo && (
-        <Imprimible>
-          <Ticket pedido={imprimiendo} mesa={imprimiendo.mesa} />
-        </Imprimible>
+        <Ticket pedido={imprimiendo} mesa={imprimiendo.mesa} />
       )}
     </div>
   )

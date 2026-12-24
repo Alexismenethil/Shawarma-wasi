@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { CLAVE_ADMIN, PIN, abrirCajaSiHaceFalta, apiDesde, entrar } from './ayuda'
+import { imprimirTicket } from './impresion-ayuda'
 
-test('servicio completo: el mozo anota y pide la cuenta, cocina atiende y caja cobra con vuelto', async ({ browser }) => {
+test('servicio completo: el mozo anota y pide la cuenta, cocina atiende y caja cobra con vuelto', async ({ browser }, testInfo) => {
   // ── Caja abre su turno ──
   const caja = await (await browser.newContext()).newPage()
   // La impresora: se cuenta cada vez que la página manda a imprimir.
@@ -77,10 +78,13 @@ test('servicio completo: el mozo anota y pide la cuenta, cocina atiende y caja c
   await expect(caja.getByRole('checkbox', { name: 'Imprimir al cobrar' })).toHaveAttribute('aria-checked', 'true')
   await expect.poll(() => caja.evaluate(() => (window as unknown as { impresiones: number }).impresiones)).toBe(1)
   // …y lleva el pago con su vuelto.
-  const comprobante = caja.locator('body > div.print\\:block')
+  const comprobante = caja.locator('body > .ticket-termico')
   await expect(comprobante).toContainText('Vuelto')
   await expect(comprobante).toContainText('32.00')
   await expect(comprobante).toContainText('PAGADO')
+  const impreso = await imprimirTicket(caja)
+  expect(impreso.largo).toBeLessThan(130)
+  await testInfo.attach('Comprobante de venta', { body: impreso.pdf, contentType: 'application/pdf' })
 
   // Pagada y servida: la nota se cierra, la mesa queda libre y el mozo lo ve.
   const mesas = await apiDesde<{ numero: number; tipo: string; estado: string }[]>(mozo, '/mesas')

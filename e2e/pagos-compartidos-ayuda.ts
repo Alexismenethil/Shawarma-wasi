@@ -83,7 +83,7 @@ export async function probarPagosCompartidos(page: Page, nombre: string) {
   expect(despues.ventas - antes.ventas).toBe(5000)
   expect(despues.esperado - antes.esperado).toBe(4100)
   expect(despues.notas - antes.notas).toBe(1)
-  const ticket = page.locator('body > div.print\\:block')
+  const ticket = page.locator('body > .ticket-termico')
   await expect(ticket).toContainText('Pago 1 · Efectivo15.00Recibido200.00Vuelto185.00')
   await expect(ticket).toContainText('Pago 2 · Efectivo26.00Recibido30.00Vuelto4.00')
 

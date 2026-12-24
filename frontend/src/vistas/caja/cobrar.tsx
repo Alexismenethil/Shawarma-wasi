@@ -1,5 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { mdiArrowLeft, mdiBellRing, mdiCashCheck, mdiCashRegister, mdiCheckBold, mdiCheckCircle, mdiPencilPlus, mdiPrinter, mdiReceiptTextOutline } from '@mdi/js'
 import type { MesaResumen, Pedido } from '@wasi/shared'
@@ -46,12 +45,6 @@ const haceCuanto = (iso: string, ahora: number) => {
 
 const enOrden = (a: Nota, b: Nota) =>
   prioridad(a) - prioridad(b) || Date.parse(a.pedido.cuentaPedidaEn ?? a.pedido.desde) - Date.parse(b.pedido.cuentaPedidaEn ?? b.pedido.desde)
-
-/** Lo que se imprime va fuera de la pantalla (que no se imprime). */
-export function Imprimible({ children }: { children: ReactNode }) {
-  return createPortal(children, document.body)
-}
-
 
 export function PorCobrar({ mesas }: { mesas: MesaResumen[] | null }) {
   const [params, setParams] = useSearchParams()
@@ -327,9 +320,7 @@ function CobroNota({ pedidoId, alVolver, siguiente, alSiguiente }: { pedidoId: n
 
       {pagado && <span className="sello pointer-events-none absolute right-6 bottom-20 px-3 py-1 text-[20px] text-verde-2 opacity-80">PAGADO</span>}
 
-      <Imprimible>
-        <Ticket pedido={pedido} mesa={pedido.mesa} />
-      </Imprimible>
+      <Ticket pedido={pedido} mesa={pedido.mesa} />
     </div>
   )
 }

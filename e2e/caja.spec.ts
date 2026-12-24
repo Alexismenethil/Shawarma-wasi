@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { CLAVE_ADMIN, PIN, abrirCajaSiHaceFalta, apiDesde, entrar } from './ayuda'
+import { imprimirTicket } from './impresion-ayuda'
 
 const soles = (c: number) => (c / 100).toFixed(2)
 
-test('caja: arqueo, observación sobre las ventas y reapertura', async ({ page, browser, baseURL }) => {
+test('caja: arqueo, observación sobre las ventas y reapertura', async ({ page, browser, baseURL }, testInfo) => {
   await entrar(page, 'Caja', PIN.CAJA)
   await abrirCajaSiHaceFalta(page)
 
@@ -20,6 +21,9 @@ test('caja: arqueo, observación sobre las ventas y reapertura', async ({ page, 
   const { abierta } = await apiDesde<{ abierta: { id: number; esperado: number; egresos: number; abiertaEn: string } }>(page, '/caja')
   expect(abierta.egresos).toBeGreaterThanOrEqual(1250)
   await expect(page.getByText(`S/ ${soles(abierta.esperado)}`).first()).toBeVisible()
+  const parcial = await imprimirTicket(page)
+  expect(parcial.largo).toBeLessThan(130)
+  await testInfo.attach('Arqueo parcial', { body: parcial.pdf, contentType: 'application/pdf' })
 
   // Cierre: se cuenta solo el total, falta S/ 1.00, se explica y se cierra
   await page.getByRole('button', { name: 'Cerrar caja' }).click()
@@ -51,6 +55,9 @@ test('caja: arqueo, observación sobre las ventas y reapertura', async ({ page, 
   await expect(page.getByRole('heading', { name: 'Último cierre' })).toBeVisible()
   await expect(page.getByText('Observación: Se dio vuelto de más')).toBeVisible()
   await expect(page.getByText(observacionVentas)).toBeVisible()
+  const cierreImpreso = await imprimirTicket(page)
+  expect(cierreImpreso.largo).toBeGreaterThan(parcial.largo)
+  await testInfo.attach('Cierre de caja', { body: cierreImpreso.pdf, contentType: 'application/pdf' })
 
   const admin = await browser.newPage({ baseURL })
   try {

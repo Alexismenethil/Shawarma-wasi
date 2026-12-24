@@ -110,6 +110,8 @@ La nota, la cuenta, el comprobante y el cierre de caja están hechos para una **
 de 80 mm** (también salen bien en una impresora común). La casilla **«Imprimir al
 cobrar»**, junto al botón de cobrar, viene marcada y cada equipo recuerda la suya (en una
 tablet sin impresora se desmarca). Un comprobante se reimprime desde **Cobrados**.
+El sistema calcula el largo de cada ticket según su contenido. En la ticketera,
+elige el formato de rollo o recibo de largo variable si el controlador lo ofrece.
 
 Para que el comprobante salga **directo, sin el cuadro de impresión**, en la PC de caja:
 

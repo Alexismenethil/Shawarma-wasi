@@ -1,3 +1,4 @@
+import { TicketTermico } from '../../componentes/ticket-termico'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { mdiAlertCircle, mdiAlertOctagon, mdiCalculator, mdiCashLock, mdiCheckCircle, mdiFormatListChecks } from '@mdi/js'
@@ -497,7 +498,7 @@ export function TicketCierre({ arqueo, sucursal }: { arqueo: ArqueoCaja; sucursa
     </p>
   )
   return (
-    <div className="hidden w-[72mm] font-sans text-[11px] leading-snug text-black print:block">
+    <TicketTermico>
       <p className="text-center text-[14px] font-bold uppercase">{a.nombre}</p>
       {sucursal && <p className="text-center">{sucursal}</p>}
       <p className="my-1.5 border-y border-dashed border-black py-1 text-center font-bold">{arqueo.estado === 'CERRADA' ? 'CIERRE DE CAJA' : 'ARQUEO PARCIAL'} N° {arqueo.id}</p>
@@ -554,6 +555,6 @@ export function TicketCierre({ arqueo, sucursal }: { arqueo: ArqueoCaja; sucursa
         <p className="border-t border-black pt-0.5">Cajero(a)</p>
         <p className="border-t border-black pt-0.5">Encargado(a)</p>
       </div>
-    </div>
+    </TicketTermico>
   )
 }

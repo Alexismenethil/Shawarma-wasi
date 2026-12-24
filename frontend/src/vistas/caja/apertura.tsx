@@ -14,7 +14,6 @@ import { Icono } from '../../componentes/icono'
 import { aCentimos } from '../mozo/pago'
 import { CabeceraReporte, DesgloseVentas, HojaArqueo, TicketCierre } from './arqueo'
 import { ConteoEfectivo } from './conteo'
-import { Imprimible } from './cobrar'
 
 /**
  * Sin caja abierta: la apertura. Se cuenta el sencillo con que empieza el
@@ -187,9 +186,7 @@ export function Apertura({ estado, alCambiar }: { estado: EstadoCaja; alCambiar:
             )}
           </div>
           {verArqueo && <HojaArqueo arqueo={ultima} />}
-          <Imprimible>
-            <TicketCierre arqueo={ultima} sucursal={sucursal?.nombre} />
-          </Imprimible>
+          <TicketCierre arqueo={ultima} sucursal={sucursal?.nombre} />
         </section>
       )}
     </div>

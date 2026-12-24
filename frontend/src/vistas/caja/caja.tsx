@@ -15,7 +15,7 @@ import { Pestanas } from '../../componentes/pestanas'
 import { Apertura } from './apertura'
 import { CierreCaja, HojaArqueo, TicketCierre } from './arqueo'
 import { Cobrados } from './cobrados'
-import { Imprimible, PorCobrar } from './cobrar'
+import { PorCobrar } from './cobrar'
 import { Movimientos } from './movimientos'
 
 /**
@@ -152,9 +152,7 @@ function ArqueoYCierre({
         />
       )}
       <HojaArqueo arqueo={caja} compacta />
-      <Imprimible>
-        <TicketCierre arqueo={caja} sucursal={sucursal} />
-      </Imprimible>
+      <TicketCierre arqueo={caja} sucursal={sucursal} />
     </div>
   )
 }

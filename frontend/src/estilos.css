@@ -438,6 +438,19 @@ input[type='number'] {
   }
 }
 
+.ticket-termico {
+  display: none;
+  width: 72mm;
+}
+
+.ticket-termico.medir-ticket {
+  display: flow-root;
+  position: fixed;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+
 @media print {
   @page {
     margin: 2mm;
@@ -447,5 +460,13 @@ input[type='number'] {
   }
   .no-imprimir {
     display: none !important;
+  }
+  body:has(> .ticket-termico) > :not(.ticket-termico) {
+    display: none !important;
+  }
+  .ticket-termico {
+    display: flow-root;
+    margin-inline: auto;
+    max-width: 100%;
   }
 }

@@ -10,7 +10,6 @@ import { Boton, Rueda } from '../../componentes/boton'
 import { Dialogo } from '../../componentes/dialogo'
 import { Icono } from '../../componentes/icono'
 import { HojaArqueo, TicketCierre } from '../caja/arqueo'
-import { Imprimible } from '../caja/cobrar'
 import { Kpi, Pagina, Panel, Tabla, descargarCsv, enSoles, solesCortos } from './piezas'
 import { FiltroRango, useRango } from './rango'
 import { GraficoVentas } from './tendencia'
@@ -242,9 +241,7 @@ function DetalleCaja({ id, alCerrar }: { id: number; alCerrar: () => void }) {
               ))}
             </Tabla>
           </section>
-          <Imprimible>
-            <TicketCierre arqueo={datos} sucursal={datos.sucursal} />
-          </Imprimible>
+          <TicketCierre arqueo={datos} sucursal={datos.sucursal} />
         </div>
       )}
     </Dialogo>

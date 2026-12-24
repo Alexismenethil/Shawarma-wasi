@@ -1,3 +1,4 @@
+import { TicketTermico } from '../../componentes/ticket-termico'
 import type { ItemPedido, Pedido, TipoMesa } from '@wasi/shared'
 import { nombreMesa } from '@wasi/shared'
 import { soles } from '../../lib/formato'
@@ -16,7 +17,7 @@ export function Ticket({ pedido, mesa }: { pedido: Pedido; mesa: { numero: numbe
   // Todo en 24 horas, como la hora del pago: «19/10/2026, 21:53».
   const fecha = new Date(pedido.creadoEn).toLocaleString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <div className="hidden w-[72mm] font-sans text-[11px] leading-snug text-black print:block">
+    <TicketTermico>
       <p className="text-center text-[14px] font-bold uppercase">{a.nombre}</p>
       {a.subtitulo && <p className="text-center">{a.subtitulo}</p>}
       {local?.direccion && <p className="text-center">{local.direccion}</p>}
@@ -68,6 +69,6 @@ export function Ticket({ pedido, mesa }: { pedido: Pedido; mesa: { numero: numbe
         </p>
       )}
       {a.pieNota && <p className="mt-2 text-center">{a.pieNota}</p>}
-    </div>
+    </TicketTermico>
   )
 }
