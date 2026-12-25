@@ -155,3 +155,54 @@ test('el PIN se limita a marcar desde el navegador autorizado y se bloquea tras 
   assert.equal((await admin.pedir('DELETE', `${acceso}/dispositivo`, undefined, { cookie: dispositivo })).estado, 200)
   assert.equal((await navegador.pedir('GET', acceso, undefined, { cookie: dispositivo })).datos.habilitado, false)
 })
+
+test('visor por sucursal, PIN, horario fijo, auditoría y revocación', async () => {
+  const admin = await ingresar(app.url, 'ADMIN')
+  const invitado = new Cliente(app.url)
+  const base = '/asistencia'
+  const personal = base + '/personal'
+  const trabajador = { nombre: 'Persona QR', dni: '40129385', pin: '123456' }
+  const general = (await admin.get(base + '/horario')).datos
+  const horario = { ...general, MANANA: { ingreso: '09:30', salida: '14:00', activo: true }, TARDE: { ...general.TARDE, activo: false } }
+  const creado = await admin.post(base + '/trabajadores', { ...trabajador, horario })
+  assert.equal(creado.estado, 201)
+  assert.ok(!creado.texto.includes('pinHash'))
+  assert.equal((await invitado.put(base + '/horario', horario)).estado, 401)
+  assert.equal((await admin.put(base + '/horario', { ...general, TARDE: general.MANANA })).estado, 400)
+  assert.equal((await admin.put(base + '/horario', { ...general, MANANA: { ...general.MANANA, activo: false } })).estado, 200)
+  const enlace = (await admin.post(base + '/visores/1')).datos
+  const activacion = await invitado.post(personal + '/activar/1', enlace)
+  assert.equal(activacion.estado, 200)
+  assert.equal((await invitado.post(personal + '/activar/1', enlace)).estado, 403)
+  const cookie = activacion.cabeceras.get('set-cookie')!.split(';')[0]
+  const ver = (id: number) => invitado.pedir('GET', '/api' + personal + '/visor/' + id, undefined, { cookie })
+  assert.equal((await ver(2)).estado, 403)
+  const { codigos } = (await ver(1)).datos
+  assert.equal(new Set(codigos).size, 5)
+  const [codigo, futuro] = codigos
+  assert.equal((await invitado.post(personal + '/opciones', { codigo })).estado, 401)
+  assert.equal((await invitado.post(personal + '/entrar', { ...trabajador, pin: '000000' })).estado, 401)
+  const acceso = await invitado.post(personal + '/entrar', trabajador)
+  const perfil = acceso.cabeceras.get('set-cookie')!.split(';')[0]
+  const post = (ruta: string, datos: object) => invitado.pedir('POST', '/api' + personal + ruta, datos, { cookie: perfil })
+  assert.equal((await post('/opciones', { codigo: codigo.replace(/\.\d+\./, '.1000000000000.') })).estado, 410)
+  assert.equal((await post('/opciones', { codigo: futuro })).estado, 410)
+  const opciones = await post('/opciones', { codigo })
+  assert.deepEqual(opciones.datos.pendientes.map((x: any) => x.hora), ['09:30', '14:00'])
+  const cuerpo = { codigo, trabajadorId: creado.datos.id, turno: 'MANANA', tipo: 'INGRESO', sucursalId: 2 }
+  assert.equal((await post('/marcar', { ...cuerpo, trabajadorId: 99999 })).estado, 403)
+  assert.equal((await post('/marcar', { ...cuerpo, turno: 'TARDE' })).estado, 400)
+  const resultado = await post('/marcar', cuerpo)
+  assert.equal(resultado.estado, 200, resultado.texto)
+  assert.equal((await post('/marcar', cuerpo)).datos.repetida, true)
+  const auditoria = await admin.get(base + '/auditoria?fecha=' + resultado.datos.fecha)
+  const marca = auditoria.datos.marcas.find((m: any) => m.id === resultado.datos.marca.id)
+  assert.equal(marca.registradaPor, null)
+  assert.notEqual(marca.sucursalQr, marca.sucursalMarcada)
+  assert.equal(marca.horarioAplicado, '09:30 – 14:00')
+  await admin.delete(base + '/visores/1')
+  assert.equal((await post('/opciones', { codigo })).estado, 410)
+  await post('/salir', {})
+  assert.equal((await post('/opciones', { codigo })).estado, 401)
+  await admin.put(base + '/horario', general)
+})

@@ -463,7 +463,14 @@ export const MEDIOS_ASISTENCIA = ['DNI', 'QR', 'BARRAS'] as const
 export type MedioAsistencia = (typeof MEDIOS_ASISTENCIA)[number]
 export const FORMATO_DNI = /^[0-9]{8}$/
 
+export type Horario = Record<TurnoAsistencia, { ingreso: string; salida: string; activo: boolean }>
+export const horarioInicial: Horario = {
+  MANANA: { ...HORARIOS_ASISTENCIA.MANANA, activo: true },
+  TARDE: { ...HORARIOS_ASISTENCIA.TARDE, activo: true },
+}
 export interface TrabajadorAsistencia {
+  horario?: Horario | null
+  tienePin?: boolean
   id: number
   nombre: string
   dni: string
@@ -489,5 +496,8 @@ export interface MarcaAuditoriaAsistencia extends MarcaAsistencia {
   dniMarcado: string
   horaExacta: string
   medio: MedioAsistencia
-  registradaPor: { id: number; nombre: string }
+  registradaPor: { id: number; nombre: string } | null
+  horarioAplicado: string | null
+  sucursalQr: string | null
+  sucursalMarcada: string | null
 }

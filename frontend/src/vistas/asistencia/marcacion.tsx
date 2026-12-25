@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { mdiArrowRight, mdiCheckCircleOutline, mdiImageOutline, mdiQrcodeScan, mdiTuneVariant } from '@mdi/js'
-import { FORMATO_DNI, HORARIOS_ASISTENCIA, TIPOS_MARCA_ASISTENCIA, TURNOS_ASISTENCIA, type MedioAsistencia, type RegistroAsistencia, type TipoMarcaAsistencia, type TurnoAsistencia } from '@wasi/shared'
+import { FORMATO_DNI, HORARIOS_ASISTENCIA, horarioInicial, type Horario, TIPOS_MARCA_ASISTENCIA, TURNOS_ASISTENCIA, type MedioAsistencia, type RegistroAsistencia, type TipoMarcaAsistencia, type TurnoAsistencia } from '@wasi/shared'
 import { Boton } from '../../componentes/boton'
 import { Icono } from '../../componentes/icono'
 import { api, ErrorApi } from '../../lib/api'
@@ -11,8 +11,8 @@ import { Panel } from '../admin/piezas'
 export const tipoNombre = { INGRESO: 'Ingreso', SALIDA: 'Salida' }
 type OpcionMarca = { turno: TurnoAsistencia; tipo: TipoMarcaAsistencia; horario: string }
 
-const opciones: OpcionMarca[] = TURNOS_ASISTENCIA.flatMap((turno) => TIPOS_MARCA_ASISTENCIA.map((tipo) => ({
-  turno, tipo, horario: HORARIOS_ASISTENCIA[turno][tipo === 'INGRESO' ? 'ingreso' : 'salida'],
+const opcionesDe = (h: Horario): OpcionMarca[] => TURNOS_ASISTENCIA.filter(t => h[t].activo).flatMap((turno) => TIPOS_MARCA_ASISTENCIA.map((tipo) => ({
+  turno, tipo, horario: h[turno][tipo === 'INGRESO' ? 'ingreso' : 'salida'],
 })))
 
 function minutos(texto: string) {
@@ -20,7 +20,7 @@ function minutos(texto: string) {
   return h * 60 + m
 }
 
-function sugerirMarca(ahora: Date) {
+function sugerirMarca(ahora: Date, opciones: OpcionMarca[]) {
   const minuto = minutos(hora(ahora))
   // Usa también el cierre de ayer y el ingreso de mañana alrededor de medianoche.
   const distancia = (opcion: OpcionMarca) => (minutos(opcion.horario) - minuto + 2160) % 1440 - 720
@@ -45,18 +45,51 @@ export function Marcacion({
   const enCurso = useRef(false)
   const [error, setError] = useState('')
   const [resultado, setResultado] = useState<RegistroAsistencia | null>(null)
-  const seleccion = manual ?? sugerirMarca(ahora)
+  const [general, cambiarGeneral] = useState(horarioInicial)
+  const [persona, identificar] = useState<{ nombre: string; horario: Horario; dni: string }>()
+  const accesoAsistencia = alVencerPin ? 'dispositivo' : undefined
+  useEffect(() => {
+    const control = new AbortController()
+    api<Horario>('/asistencia/horario', { accesoAsistencia, señal: control.signal })
+      .then(cambiarGeneral).catch(e => { if (!control.signal.aborted) setError(e.message) })
+    return () => control.abort()
+  }, [accesoAsistencia])
+  const buscar = useCallback((codigo: string) => api<{ nombre: string; horario: Horario }>('/asistencia/consulta-dni',
+    { cuerpo: { dni: codigo }, accesoAsistencia }), [accesoAsistencia])
+  useEffect(() => {
+    if (!FORMATO_DNI.test(dni) || ocupado) return
+    let vigente = true
+    const reloj = setTimeout(() => {
+      buscar(dni).then(p => { if (vigente) identificar({ ...p, dni }) })
+        .catch(e => {
+          if (!vigente) return
+          if (e instanceof ErrorApi && e.estado === 401 && alVencerPin) alVencerPin()
+          else setError(e.message)
+        })
+    }, 200)
+    return () => { vigente = false; clearTimeout(reloj) }
+  }, [dni, ocupado, buscar, alVencerPin])
+  const actual = persona?.dni === dni ? persona : undefined
+  const horario = actual?.horario ?? general
+  const opciones = opcionesDe(horario)
+  const seleccion = opciones.find(o => o.tipo === manual?.tipo && o.turno === manual.turno)
+    ?? sugerirMarca(ahora, opciones.length ? opciones : opcionesDe(horarioInicial))
 
   const registrar = useCallback(async (codigo: string, medio: MedioAsistencia) => {
-    if (enCurso.current || !FORMATO_DNI.test(codigo)) return
-    const { turno, tipo } = manual ?? sugerirMarca(new Date())
+    if (enCurso.current || !FORMATO_DNI.test(codigo) || (medio === 'DNI' && !actual)) return
+
     enCurso.current = true
     setOcupado(true)
     setError('')
     setResultado(null)
     try {
+      const persona = actual?.dni === codigo ? actual : await buscar(codigo)
+      const activas = opcionesDe(persona.horario)
+      if (!activas.length) throw new Error('Este trabajador no tiene turnos activos.')
+      const { turno, tipo } = activas.find(o => o.tipo === manual?.tipo && o.turno === manual.turno) ?? sugerirMarca(new Date(), activas)
       const registro = await api<RegistroAsistencia>('/asistencia/marcas', { cuerpo: { dni: codigo, turno, tipo, medio }, accesoAsistencia: alVencerPin ? 'dispositivo' : undefined })
       setResultado(registro)
+      identificar(undefined)
       setDni('')
       alRegistrar(registro)
       if (!registro.repetida) {
@@ -70,7 +103,7 @@ export function Marcacion({
       enCurso.current = false
       setOcupado(false)
     }
-  }, [alRegistrar, alVencerPin, manual])
+  }, [alRegistrar, alVencerPin, manual, actual, buscar])
 
   const alLeer = useCallback((codigo: string, medio: MedioAsistencia) => {
     setCamara(null)
@@ -119,17 +152,17 @@ export function Marcacion({
     setError('')
   }
 
-  const turno = HORARIOS_ASISTENCIA[seleccion.turno]
+  const turno = { ...horario[seleccion.turno], nombre: HORARIOS_ASISTENCIA[seleccion.turno].nombre }
 
   return (
     <Panel titulo="Registrar asistencia" relleno={false}>
       <div className="border-b border-reja bg-gris-50">
         <div className="flex items-center gap-3 px-3 py-2 sm:px-4">
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-medium text-tinta">{tipoNombre[seleccion.tipo]} · {turno.nombre}</p>
-            <p className="text-[12px] text-tinta-2">{manual ? 'Selección manual' : 'Sugerido por la hora'}</p>
+            <p className="text-[15px] font-medium text-tinta">{opciones.length ? tipoNombre[seleccion.tipo] + ' · ' + turno.nombre : 'Sin turnos activos'}</p>
+            <p className="text-[12px] text-tinta-2">{!opciones.length ? 'Revisa el horario del trabajador' : seleccion.tipo === manual?.tipo && seleccion.turno === manual.turno ? 'Selección manual' : 'Sugerido por la hora'}</p>
           </div>
-          <span className="hidden text-[13px] whitespace-nowrap text-tinta-2 sm:inline">{turno.ingreso} – {turno.salida}</span>
+          <span className="hidden text-[13px] whitespace-nowrap text-tinta-2 sm:inline">{opciones.length > 0 && turno.ingreso + ' – ' + turno.salida}</span>
           <Boton aria-expanded={cambiar} aria-controls={cambiar ? 'opciones-marcacion' : undefined}
             disabled={ocupado || abriendoCamara} icono={mdiTuneVariant}
             onClick={() => { if (!cambiar) setCamara(null); setCambiar(!cambiar) }}>
@@ -140,7 +173,7 @@ export function Marcacion({
           <div id="opciones-marcacion" className="grid gap-2 px-3 pb-3 sm:px-4">
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               {opciones.map((opcion) => (
-                <button key={opcion.horario} type="button" aria-pressed={seleccion === opcion}
+                <button key={opcion.turno + opcion.tipo} type="button" aria-pressed={seleccion === opcion}
                   onClick={() => elegirMarca(opcion)}
                   className="min-h-12 border border-reja-2 bg-hoja px-2.5 py-1.5 text-left text-[13px] font-medium text-tinta hover:bg-gris-100 aria-pressed:border-verde-2 aria-pressed:bg-menta-suave aria-pressed:text-verde-3">
                   {tipoNombre[opcion.tipo]} · {HORARIOS_ASISTENCIA[opcion.turno].nombre}
@@ -161,14 +194,16 @@ export function Marcacion({
             value={dni} aria-describedby="dni-digitos" readOnly={ocupado || abriendoCamara}
             onFocus={() => setCamara(null)}
             onChange={(e) => {
+              identificar(undefined)
               setDni(e.target.value.replace(/\D/g, '').slice(0, 8))
               setError('')
               setResultado(null)
             }}
             className="h-16 min-w-0 w-full border border-reja-2 bg-hoja px-3 text-[26px] font-medium tracking-wider text-tinta outline-none placeholder:text-[20px] placeholder:font-normal placeholder:tracking-normal placeholder:text-tinta-3 focus:border-azul focus:ring-1 focus:ring-azul" />
+          {actual && <p className="font-semibold text-verde-3">{actual.nombre}{!opciones.length && ' · Sin turnos activos'}</p>}
           <span id="dni-digitos" className="sr-only">Escribe los 8 dígitos del DNI.</span>
           <Boton type="submit" variante="guardar" icono={mdiArrowRight} className="min-h-11 w-full sm:w-auto sm:justify-self-start"
-            cargando={ocupado && !!dni} disabled={abriendoCamara || !FORMATO_DNI.test(dni)}>
+            cargando={ocupado && !!dni} disabled={abriendoCamara || !actual || !opciones.length}>
             Registrar {tipoNombre[seleccion.tipo].toLowerCase()}
           </Boton>
         </form>

@@ -1,3 +1,6 @@
+import { prisma } from '../db.js'
+import { ErrorNegocio } from '../errores.js'
+import * as visor from '../servicios/visor.js'
 import { Router, type Request, type Response, type RequestHandler } from 'express'
 import { ejecutarEscritura } from '../servicios/idempotencia.js'
 import { leerCambios, sinNovedad } from '../servicios/sincronizacion.js'
@@ -99,7 +102,71 @@ api.get('/ajustes', async (_req, res) => {
 
 // ─── Asistencia ─────────────────────────────────────────────────────────
 const dniAsistencia = z.string().trim().regex(FORMATO_DNI, 'Escribe los 8 dígitos del DNI.')
-const datosTrabajadorAsistencia = z.object({ nombre: texto(100), dni: dniAsistencia })
+const horaTurno = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+const tramo = z.object({ activo: z.boolean(), ingreso: horaTurno, salida: horaTurno })
+  .refine(t => t.ingreso < t.salida, 'La salida debe ser posterior al ingreso.')
+const horario = z.object({ MANANA: tramo, TARDE: tramo })
+  .refine(h => !h.MANANA.activo || !h.TARDE.activo || h.MANANA.salida <= h.TARDE.ingreso, 'Los turnos no pueden superponerse.')
+const datosTrabajadorAsistencia = z.object({
+  nombre: texto(100), dni: dniAsistencia, horario: horario.nullish(), pin: z.string().regex(/^\d{6}$/).nullish(),
+})
+const codigoQr = z.string().regex(/^[1-9]\d{0,8}\.\d{13}\.[A-Za-z0-9_-]{43}$/)
+
+api.get('/asistencia/horario', accesoAsistencia.puedeMarcarAsistencia, async (_, res) => {
+  res.json(await asistencia.general())
+})
+escribir('put', '/asistencia/horario', soloAdmin, async (req, res) => {
+  const turnos = horario.parse(req.body)
+  await prisma.horarioAsistencia.upsert({ where: { id: 1 }, update: { turnos }, create: { id: 1, turnos } })
+  res.json(turnos)
+})
+api.post('/asistencia/consulta-dni', accesoAsistencia.puedeMarcarAsistencia, async (req, res) => {
+  res.json(await asistencia.perfilDni(dniAsistencia.parse(req.body.dni)))
+})
+api.post('/asistencia/visores/:id', soloAdmin, async (req, res) => {
+  res.json(await visor.preparar(id(req.params.id)))
+})
+api.delete('/asistencia/visores/:id', soloAdmin, async (req, res) => {
+  await prisma.visorAsistencia.deleteMany({ where: { sucursalId: id(req.params.id) } })
+  res.json({ ok: true })
+})
+api.use('/asistencia/personal', (req, _, next) => {
+  accesoAsistencia.comprobarOrigen(req)
+  next()
+})
+api.post('/asistencia/personal/activar/:id', async (req, res) => {
+  await visor.activar(req, res, id(req.params.id), z.string().length(43).parse(req.body.clave))
+  res.json({ ok: true })
+})
+api.get('/asistencia/personal/visor/:id', async (req, res) => {
+  res.json(await visor.emitir(req, id(req.params.id)))
+})
+api.post('/asistencia/personal/entrar', async (req, res) => {
+  const d = z.object({ dni: dniAsistencia, pin: z.string().regex(/^\d{6}$/) }).parse(req.body)
+  await visor.entrar(req, res, d.dni, d.pin, ipDe(req))
+  res.json({ ok: true })
+})
+api.post('/asistencia/personal/salir', async (req, res) => {
+  await visor.salir(req, res)
+  res.json({ ok: true })
+})
+api.post('/asistencia/personal/opciones', async (req, res) => {
+  res.json(await visor.opciones(req, codigoQr.parse(req.body.codigo)))
+})
+api.post('/asistencia/personal/marcar', async (req, res) => {
+  const d = z.object({
+    codigo: codigoQr, sucursalId: z.number().int().positive(), trabajadorId: z.number().int().positive(),
+    turno: z.enum(TURNOS_ASISTENCIA), tipo: z.enum(TIPOS_MARCA_ASISTENCIA),
+  }).strict().parse(req.body)
+  const p = await visor.identidad(req)
+  if (d.trabajadorId !== p.id) throw new ErrorNegocio('El perfil cambió. Vuelve a escanear.', 403)
+  const qr = await visor.verificar(d.codigo)
+  const elegida = d.sucursalId === qr.id ? qr : await visor.sucursal(d.sucursalId)
+  const registro = await asistencia.registrarMarca({ dni: p.dni, turno: d.turno, tipo: d.tipo, medio: 'QR' }, null,
+    { sesion: p.sesion, sucursalQr: qr.nombre, sucursalMarcada: elegida.nombre })
+  res.json(registro)
+})
+
 
 api.get('/asistencia/acceso', async (req, res) => {
   res.json(await accesoAsistencia.estadoAccesoAsistencia(req))

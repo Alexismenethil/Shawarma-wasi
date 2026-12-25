@@ -181,7 +181,23 @@ enum MedioAsistencia {
   BARRAS
 }
 
+model HorarioAsistencia {
+  id Int @id
+  turnos Json
+}
+
+model VisorAsistencia {
+  sucursalId Int @id
+  enlace String? @unique
+  hasta DateTime? @db.Timestamptz(3)
+  dispositivo String? @unique
+}
+
 model TrabajadorAsistencia {
+  horario Json?
+  pinHash String?
+  sesion String? @unique
+  vence DateTime? @db.Timestamptz(3)
   id     Int               @id @default(autoincrement())
   nombre String
   dni    String            @unique @db.Char(8)
@@ -193,8 +209,11 @@ model MarcaAsistencia {
   id              Int                 @id @default(autoincrement())
   trabajadorId    Int
   trabajador      TrabajadorAsistencia @relation(fields: [trabajadorId], references: [id])
-  registradaPorId Int
-  registradaPor   Usuario             @relation(fields: [registradaPorId], references: [id])
+  horarioAplicado String?
+  sucursalQr String?
+  sucursalMarcada String?
+  registradaPorId Int?
+  registradaPor   Usuario?             @relation(fields: [registradaPorId], references: [id], onDelete: Restrict)
   nombreMarcado   String
   dniMarcado      String              @db.Char(8)
   fecha           DateTime            @db.Date

@@ -1,3 +1,5 @@
+import { Horarios } from './horarios'
+import { mdiTuneVariant } from '@mdi/js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { mdiAccountMultipleOutline, mdiArrowLeft, mdiClipboardClockOutline, mdiKeyVariant, mdiLogout, mdiShieldLockOutline } from '@mdi/js'
@@ -22,6 +24,7 @@ import { AjustarPin, EntradaPin, rutaAccesoPin, sinPin, type AccesoPin } from '.
 const secciones = [
   { ruta: '/asistencia', nombre: 'Marcaciones', icono: mdiClipboardClockOutline },
   { ruta: '/asistencia/trabajadores', nombre: 'Trabajadores', icono: mdiAccountMultipleOutline },
+  { ruta: '/asistencia/configuracion', nombre: 'Horarios y QR', icono: mdiTuneVariant },
   { ruta: '/asistencia/auditoria', nombre: 'Auditoría', icono: mdiShieldLockOutline },
 ]
 
@@ -117,7 +120,7 @@ export function Asistencia() {
             cerrarPin()
             avisar(estado.habilitado ? 'PIN habilitado en este dispositivo.' : 'PIN desactivado en este dispositivo.', 'ok')
           }} />}
-          {esAdmin && <nav aria-label="Secciones de asistencia" className="flex border-b border-reja-2">
+          {esAdmin && <nav aria-label="Secciones de asistencia" className="grid grid-cols-2 border-b border-reja-2 sm:flex">
             {secciones.map((s) => (
               <NavLink key={s.ruta} to={s.ruta} end className={({ isActive }) =>
                 `-mb-px flex min-h-11 items-center gap-1.5 border border-t-2 px-2.5 text-[13px] sm:px-4 sm:text-[14px] ${isActive
@@ -134,6 +137,7 @@ export function Asistencia() {
                 <Marcacion key={esAdmin ? 'admin' : 'pin'} ahora={ahora} alRegistrar={alRegistrar} alVencerPin={esAdmin ? undefined : alVencerPin} />
                 {esAdmin && <RegistrosDelDia key={versionRegistros} fecha={fecha} elegirFecha={setFecha} />}
               </div>} />
+              <Route path="configuracion" element={<Horarios />} />
               <Route path="trabajadores" element={<Trabajadores />} />
               <Route path="auditoria" element={<Auditoria fecha={fecha} elegirFecha={setFecha} />} />
               <Route path="*" element={<Navigate to="/asistencia" replace />} />

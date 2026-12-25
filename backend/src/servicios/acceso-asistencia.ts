@@ -13,21 +13,21 @@ const VIGENCIA_SESION = 12 * 3_600_000
 const LIMITE_INTENTOS = 5
 const BASE_COOKIE: CookieOptions = { httpOnly: true, sameSite: 'strict', path: '/api/asistencia' }
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
-const alAzar = () => randomBytes(32).toString('base64url')
-const hashDe = (valor: string) => createHash('sha256').update(valor).digest('hex')
-const pinConSecreto = (pin: string) => createHmac('sha256', env.JWT_SECRET).update(`pin-asistencia:${pin}`).digest('hex')
+export const alAzar = () => randomBytes(32).toString('base64url')
+export const hashDe = (valor: string) => createHash('sha256').update(valor).digest('hex')
+export const pinConSecreto = (pin: string) => createHmac('sha256', env.JWT_SECRET).update(`pin-asistencia:${pin}`).digest('hex')
 
-function cookie(req: Request, nombre: string) {
+export function cookie(req: Request, nombre: string) {
   const par = req.get('cookie')?.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${nombre}=`))
   const valor = par?.slice(nombre.length + 1)
   return valor && TOKEN.test(valor) ? hashDe(valor) : undefined
 }
 
-function opcionesCookie(req: Request) {
+export function opcionesCookie(req: Request) {
   return { ...BASE_COOKIE, secure: env.esProduccion && (process.env.VERCEL === '1' || !['localhost', '127.0.0.1', '[::1]'].includes(req.hostname)) }
 }
 
-function comprobarOrigen(req: Request) {
+export function comprobarOrigen(req: Request) {
   const origen = req.get('origin')
   const host = req.get('host')
   if (origen ? !env.origenes.includes(origen) && origen !== `https://${host}` && origen !== `http://${host}` : req.get('sec-fetch-site') === 'cross-site') {

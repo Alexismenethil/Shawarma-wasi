@@ -38,6 +38,8 @@ if (sesionActual()) {
 // Cocina, caja y administración se cargan aparte: el celular del mozo baja solo lo suyo.
 const Cocina = lazy(() => import('./vistas/cocina/cocina').then((m) => ({ default: m.Cocina })))
 const Caja = lazy(() => import('./vistas/caja/caja').then((m) => ({ default: m.Caja })))
+const Visor = lazy(() => import('./vistas/asistencia/personal').then(m => ({ default: m.Visor })))
+const Personal = lazy(() => import('./vistas/asistencia/personal').then(m => ({ default: m.Personal })))
 const Asistencia = lazy(() => import('./vistas/asistencia/asistencia').then((m) => ({ default: m.Asistencia })))
 const Admin = lazy(() => import('./vistas/admin/admin').then((m) => ({ default: m.Admin })))
 
@@ -93,6 +95,8 @@ createRoot(document.getElementById('raiz')!).render(
             </Area>
           }
         />
+        <Route path="/visor/:id" element={<Suspense fallback={cargando}><Visor /></Suspense>} />
+        <Route path="/marcar" element={<Suspense fallback={cargando}><Personal /></Suspense>} />
         <Route path="/asistencia/*" element={<Suspense fallback={cargando}><Asistencia /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

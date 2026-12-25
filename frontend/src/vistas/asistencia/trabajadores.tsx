@@ -1,3 +1,5 @@
+import { Turnos, rutaHorario } from './horarios'
+import type { Horario } from '@wasi/shared'
 import { useCallback, useState } from 'react'
 import { mdiDownload, mdiPencilOutline, mdiPlus, mdiQrcode } from '@mdi/js'
 import { FORMATO_DNI, type TrabajadorAsistencia } from '@wasi/shared'
@@ -49,10 +51,11 @@ export function Trabajadores() {
             <div className="min-w-0">
               <p className="break-words font-semibold">{persona.nombre}</p>
               <p className="mt-0.5 text-[13px] text-tinta-2">DNI {persona.dni}{!persona.activo && ' · Inactivo'}</p>
+              <p className="mt-1 text-xs font-medium text-verde-3">{persona.horario ? 'Horario individual' : 'Horario general'} · {persona.tienePin ? 'PIN activo' : 'Sin PIN personal'}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Boton icono={mdiQrcode} className="min-h-11" aria-label={`Ver QR de ${persona.nombre}`}
-                disabled={generando !== null || !persona.activo} cargando={generando === persona.id} onClick={() => void mostrarQr(persona)}>Ver QR</Boton>
+                disabled={generando !== null || !persona.activo} cargando={generando === persona.id} onClick={() => void mostrarQr(persona)}>Credencial</Boton>
               <Boton icono={mdiPencilOutline} className="min-h-11" aria-label={`Editar a ${persona.nombre}`} onClick={() => setEdicion(persona)}>Editar</Boton>
             </div>
           </li>
@@ -75,6 +78,10 @@ export function Trabajadores() {
 function EditarTrabajador({ persona, alCerrar, alGuardar }: { persona: TrabajadorAsistencia; alCerrar: () => void; alGuardar: () => void }) {
   const [nombre, setNombre] = useState(persona.nombre)
   const [dni, setDni] = useState(persona.dni)
+  const { datos: general } = useConsultaAsistencia<Horario>(rutaHorario)
+  const [horario, cambiar] = useState(persona.horario ?? null)
+  const [pin, setPin] = useState('')
+  const [quitar, setQuitar] = useState(false)
   const [activo, setActivo] = useState(persona.activo)
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -84,8 +91,9 @@ function EditarTrabajador({ persona, alCerrar, alGuardar }: { persona: Trabajado
     setError('')
     setGuardando(true)
     try {
-      if (persona.id) await api(`/asistencia/trabajadores/${persona.id}`, { metodo: 'PATCH', cuerpo: { nombre: nombre.trim(), dni, activo } })
-      else await api('/asistencia/trabajadores', { cuerpo: { nombre: nombre.trim(), dni } })
+      const opciones = { horario, pin: quitar ? null : pin || undefined }
+      if (persona.id) await api(`/asistencia/trabajadores/${persona.id}`, { metodo: 'PATCH', cuerpo: { nombre: nombre.trim(), dni, activo, ...opciones } })
+      else await api('/asistencia/trabajadores', { cuerpo: { nombre: nombre.trim(), dni, ...opciones } })
       alGuardar()
     } catch (e) {
       setError((e as Error).message)
@@ -106,6 +114,17 @@ function EditarTrabajador({ persona, alCerrar, alGuardar }: { persona: Trabajado
           <input className={campo} inputMode="numeric" autoComplete="off" maxLength={8} pattern="[0-9]{8}" value={dni}
             onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))} required />
         </label>
+        <label className="font-medium">PIN personal para marcar con el celular
+          <input className={campo} type="password" autoComplete="new-password" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" value={pin}
+            disabled={quitar} placeholder={persona.tienePin ? 'Dejar vacío para conservar' : '6 dígitos · Opcional'} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} />
+        </label>
+        {persona.tienePin && <label><input type="checkbox" checked={quitar} onChange={e => setQuitar(e.target.checked)} /> Quitar PIN y cerrar sesión personal</label>}
+        {persona.tienePin && dni !== persona.dni && <p>Al cambiar el DNI, asigna un PIN nuevo o se desactivará el acceso personal.</p>}
+        <label className="flex min-h-11 items-center gap-2 font-semibold">
+          <input className="size-5" type="checkbox" checked={!!horario} disabled={!general && !horario}
+            onChange={e => cambiar(e.target.checked ? general! : null)} /> Usar horario individual
+        </label>
+        {horario ? <Turnos valor={horario} cambiar={cambiar} /> : <p className="text-sm text-tinta-2">Sigue el horario general y sus cambios.</p>}
         {!!persona.id && <label className="flex min-h-10 items-center gap-2"><input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} /> Trabajador activo</label>}
         {error && <p role="alert" className="text-rojo-oscuro">{error}</p>}
       </form>

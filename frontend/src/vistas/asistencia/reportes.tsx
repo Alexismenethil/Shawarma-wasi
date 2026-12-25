@@ -82,10 +82,10 @@ export function RegistrosDelDia({ fecha, elegirFecha }: Filtro) {
 
 function descargarAuditoria(fecha: string, marcas: MarcaAuditoriaAsistencia[]) {
   const filas = [
-    ['Fecha de turno', 'Trabajador', 'DNI', 'Turno', 'Marca', 'Hora de asistencia (Lima)', 'Hora exacta (Lima)', 'Medio', 'Registró'],
+    ['Fecha de turno', 'Trabajador', 'DNI', 'Turno', 'Marca', 'Hora de asistencia (Lima)', 'Hora exacta (Lima)', 'Medio', 'Registró', 'Horario', 'Sucursal QR', 'Sucursal marcada'],
     ...marcas.map((m) => [
       fecha, m.nombreMarcado, m.dniMarcado, HORARIOS_ASISTENCIA[m.turno].nombre, tipoNombre[m.tipo],
-      formatoExacto.format(new Date(m.horaAsistencia)), formatoExacto.format(new Date(m.horaExacta)), medios[m.medio], m.registradaPor.nombre,
+      formatoExacto.format(new Date(m.horaAsistencia)), formatoExacto.format(new Date(m.horaExacta)), medios[m.medio], m.registradaPor?.nombre ?? 'Perfil personal', m.horarioAplicado ?? '', m.sucursalQr ?? '', m.sucursalMarcada ?? '',
     ]),
   ]
   const celda = (texto: string) => {
@@ -141,7 +141,7 @@ export function Auditoria({ fecha, elegirFecha }: Filtro) {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[650px] text-left text-[13px]">
             <thead className="bg-verde-2 text-white">
-              <tr>{['Trabajador', 'Marcación', 'Hora de asistencia', 'Hora exacta', 'Medio', 'Registró'].map((titulo) => (
+              <tr>{['Trabajador', 'Marcación', 'Hora de asistencia', 'Hora exacta', 'Medio', 'Registró', 'Horario', 'Sucursal QR', 'Sucursal marcada'].map((titulo) => (
                 <th key={titulo} scope="col" className="px-3 py-2 font-medium first:pl-4 sm:first:pl-6">{titulo}</th>
               ))}</tr>
             </thead>
@@ -149,11 +149,12 @@ export function Auditoria({ fecha, elegirFecha }: Filtro) {
               {datos.map((m) => (
                 <tr key={m.id} className="border-t border-reja">
                   <th scope="row" className="px-3 py-3 pl-4 font-semibold sm:pl-6">{m.nombreMarcado}<span className="block font-normal text-tinta-2">DNI {m.dniMarcado}</span></th>
-                  <td className="px-3 py-3">{tipoNombre[m.tipo]}<span className="block text-tinta-2">{HORARIOS_ASISTENCIA[m.turno].nombre}</span></td>
+                  <td className="px-3 py-3">{tipoNombre[m.tipo]}<span className="block text-tinta-2">{HORARIOS_ASISTENCIA[m.turno].nombre}</span><small>{m.horarioAplicado}</small></td>
                   <td className="px-3 py-3 font-semibold text-verde-3">{hora(m.horaAsistencia)}</td>
                   <td className="px-3 py-3 whitespace-nowrap">{formatoExacto.format(new Date(m.horaExacta))}</td>
                   <td className="px-3 py-3">{medios[m.medio]}</td>
-                  <td className="px-3 py-3">{m.registradaPor.nombre}</td>
+                  <td className="px-3 py-3">{m.registradaPor?.nombre ?? 'Perfil personal'}<span className="block">{m.sucursalMarcada}</span>
+                    {m.sucursalQr !== m.sucursalMarcada && <span className="text-rojo-oscuro">QR de {m.sucursalQr}</span>}</td>
                 </tr>
               ))}
             </tbody>
