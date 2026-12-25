@@ -1,4 +1,4 @@
-import { imprimirTicket } from '../../lib/impresion'
+import { abrirOpcionesImpresion, esAndroid, imprimirTicket } from '../../lib/impresion'
 import { useState } from 'react'
 import { useSesion } from '../../lib/sesion'
 import { mdiCancel, mdiCashEdit, mdiCheckAll, mdiDotsVertical, mdiPrinter } from '@mdi/js'
@@ -31,11 +31,11 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
   const [imprimiendo, setImprimiendo] = useState<Pedido | null>(null)
   const nombre = (clave: string) => ajustes.medios.find((m) => m.clave === clave)?.nombre ?? clave
 
-  const imprimir = async (c: CobroCaja) => {
+  const imprimir = async (c: CobroCaja, alPreparar = imprimirTicket) => {
     try {
       setImprimiendo(await api<Pedido>(`/pedidos/${c.pedidoId}`))
       // Se espera a que el comprobante se pinte antes de abrir la impresión.
-      requestAnimationFrame(() => requestAnimationFrame(() => imprimirTicket()))
+      requestAnimationFrame(() => requestAnimationFrame(alPreparar))
     } catch (e) {
       avisar((e as Error).message, 'error')
     }
@@ -101,6 +101,7 @@ export function Cobrados({ caja }: { caja: ArqueoCaja }) {
                   className="mx-auto grid size-11 place-items-center text-tinta-2 sm:size-9 hover:bg-gris-150 hover:text-tinta"
                   acciones={[
                     { etiqueta: 'Reimprimir comprobante', icono: mdiPrinter, alElegir: () => void imprimir(c) },
+                    ...(esAndroid() ? [{ etiqueta: 'Opciones de impresión', icono: mdiPrinter, alElegir: () => void imprimir(c, abrirOpcionesImpresion) }] : []),
                     { etiqueta: 'Corregir tipo de pago', icono: mdiCashEdit, alElegir: () => setCorrigiendo(c) },
                     ...(admin ? [{ etiqueta: 'Anular pedido cobrado', icono: mdiCancel, peligro: true, alElegir: () => setAnulando(c) }] : []),
                   ]}

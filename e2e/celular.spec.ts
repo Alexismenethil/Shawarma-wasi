@@ -28,6 +28,12 @@ test('en el celular los desplegables suben desde abajo y la nota se guarda', asy
 })
 
 test('en el celular, caja abre la nota a pantalla completa y la cobra con Yape', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pantalla = window as Window & { impresiones: number }
+    pantalla.impresiones = 0
+    window.print = () => { pantalla.impresiones++ }
+  })
+  const impresiones = () => page.evaluate(() => (window as Window & { impresiones: number }).impresiones)
   await entrar(page, 'Caja', PIN.CAJA)
   await abrirCajaSiHaceFalta(page)
   // Caja también anota: un pedido para llevar del mostrador.
@@ -50,8 +56,20 @@ test('en el celular, caja abre la nota a pantalla completa y la cobra con Yape',
   await expect(page.getByText('Cobrado', { exact: true })).toBeVisible()
   await expect(page.getByText('PAGADO').first()).toBeVisible()
 
-  // La tablet entrega el comprobante completo como imagen térmica a RawBT.
   const impresion = page.getByRole('dialog', { name: 'Imprimir ticket en Android' })
+  await expect.poll(impresiones).toBe(1)
+  await expect(impresion).toBeHidden()
+
+  await page.getByRole('link', { name: 'Cobrados', exact: true }).click()
+  const fila = page.getByRole('listitem').filter({ has: page.getByText('L7', { exact: true }) })
+  await fila.getByRole('button').click()
+  await page.getByRole('menuitem', { name: 'Reimprimir comprobante' }).click()
+  await expect.poll(impresiones).toBe(2)
+  await expect(impresion).toBeHidden()
+  await fila.getByRole('button').click()
+  await page.getByRole('menuitem', { name: 'Opciones de impresión' }).click()
+
+  // El envío directo a RawBT conserva el largo de la imagen térmica.
   const directo = impresion.getByRole('link', { name: 'Imprimir con RawBT' })
   await expect(directo).toBeVisible()
   const enlace = (await directo.getAttribute('href'))!
@@ -72,5 +90,9 @@ test('en el celular, caja abre la nota a pantalla completa y la cobra con Yape',
   await impresion.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await page.getByRole('link', { name: 'Arqueo', exact: true }).click()
   await page.getByRole('button', { name: 'Imprimir arqueo' }).click()
+  await expect.poll(impresiones).toBe(3)
+  await expect(impresion).toBeHidden()
+  await page.getByRole('button', { name: 'Opciones de impresión' }).click()
   await expect(impresion.getByRole('link', { name: 'Imprimir con RawBT' })).toBeVisible()
+  expect(await impresiones()).toBe(3)
 })

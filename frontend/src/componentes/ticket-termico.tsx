@@ -38,8 +38,8 @@ export function TicketTermico({ children }: { children: ReactNode }) {
       copia.classList.add('medir-ticket')
       const alto = copia.getBoundingClientRect().height
       copia.classList.remove('medir-ticket')
-      // 96 píxeles CSS por pulgada, 2 mm de margen por borde y 1 mm para el redondeo.
-      const largo = Math.ceil((alto * 25.4) / 96) + 5
+      // 96 píxeles CSS por pulgada, 1 mm arriba, 2 mm abajo y 1 mm para el redondeo.
+      const largo = Math.ceil((alto * 25.4) / 96) + 4
       formato.textContent = `@page { size: 80mm ${largo}mm; }`
       document.head.append(formato)
     }
@@ -85,7 +85,7 @@ export function TicketTermico({ children }: { children: ReactNode }) {
                 window.print()
               }}>Impresión de Android</Boton>
               {preparado?.enlace && (
-                  <a className="boton boton-cobrar" href={preparado.enlace}>Imprimir con RawBT</a>
+                <a className="boton boton-cobrar" href={preparado.enlace}>Imprimir con RawBT</a>
               )}
             </>
           }

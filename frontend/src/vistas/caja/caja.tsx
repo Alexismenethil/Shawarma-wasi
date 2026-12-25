@@ -1,4 +1,4 @@
-import { imprimirTicket } from '../../lib/impresion'
+import { abrirOpcionesImpresion, esAndroid, imprimirTicket } from '../../lib/impresion'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { mdiCashLock, mdiCheckAll, mdiPencilPlus, mdiPrinter, mdiReceiptText, mdiScaleBalance, mdiSwapVertical } from '@mdi/js'
@@ -129,6 +129,11 @@ function ArqueoYCierre({
         <Boton icono={mdiPrinter} onClick={() => imprimirTicket()} className="h-12 flex-1 text-[15px] sm:h-10 sm:flex-none sm:text-[14px]">
           Imprimir arqueo
         </Boton>
+        {esAndroid() && (
+          <Boton onClick={abrirOpcionesImpresion} className="h-12 text-[15px] sm:h-10 sm:text-[14px]">
+            Opciones de impresión
+          </Boton>
+        )}
         {!cerrando && (
           <Boton
             variante="cobrar"

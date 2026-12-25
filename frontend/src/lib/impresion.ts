@@ -18,8 +18,12 @@ export function esAndroid() {
 }
 
 export function imprimirTicket() {
+  window.print()
+}
+
+export function abrirOpcionesImpresion() {
   // La ventana de Android espera un toque para enviar el ticket a la aplicación de la impresora.
-  if (!esAndroid() || window.dispatchEvent(new Event(IMPRIMIR_EN_ANDROID, { cancelable: true }))) window.print()
+  if (!esAndroid() || window.dispatchEvent(new Event(IMPRIMIR_EN_ANDROID, { cancelable: true }))) imprimirTicket()
 }
 
 export function imprimeAlCobrar() {
